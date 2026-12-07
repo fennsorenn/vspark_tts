@@ -27,14 +27,24 @@ verwerfen oder alles stoppen.
 
 Wähle **Stimme von: Diesem Computer** und eine **Stimme**:
 
-- **Piper**-Stimmen sind schnell und klingen natürlich (Deutsch: Thorsten,
-  Kerstin und Thorsten in acht Stimmungen; Englisch: Lessac, Amy, Alba).
+- **Piper**-Stimmen sind schnell und klingen natürlich. Deutsch: Thorsten
+  (auch in höherer Qualität und in acht Stimmungen), Kerstin, Eva K,
+  Karlsson, Pavoque, Ramona. Englisch (UK): Alba, Alan, Cori, Jenny, Northern
+  English und die vier Semaine-Figuren (Prudence, Spike, Obadiah, Poppy).
+  Englisch (US): Lessac (auch in höherer Qualität), Amy, Bryce, HFC (weiblich
+  und männlich), Joe, John, Kristin, Norman, Ryan und vier
+  LibriTTS-R-Sprecher. Die Stimmen in *x_low* und *low* (Eva K, Karlsson,
+  Pavoque, Ramona, Kerstin) klingen etwas dumpf; die in *hoher Qualität* sind
+  größer und etwas langsamer.
 - **Kokoro**-Stimmen klingen voller und brauchen länger: auf einer normalen
   CPU etwa ein Fünftel der Sprechdauer (ein 5-Sekunden-Satz in etwa einer
   Sekunde), auf einer NVIDIA-Grafikkarte ein Mehrfaches schneller. Englisch,
   Spanisch, Französisch, Hindi, Italienisch und Portugiesisch.
+- **Kokoro · Deutsch · Anna** ist eine deutsche Kokoro-Stimme (ein
+  Community-Finetune). Sie braucht die normale Engine: mit `accel` auf `wasm`
+  (unten) läuft sie nicht.
 
-Die erste Nachricht mit einer neuen Stimme lädt sie herunter (60–150 MB) und
+Die erste Nachricht mit einer neuen Stimme lädt sie herunter (20–160 MB) und
 einmalig die Sprach-Engine (etwa 120 MB) in den Datenordner des Plugins; diese
 Nachricht kommt verspätet, die nächsten nicht. Beim Sprechen wird nichts ins
 Internet geschickt.

@@ -30,6 +30,7 @@ export interface Ort {
     create(path: string, options: Record<string, unknown>): Promise<OrtSession>;
   };
   Tensor: new (type: 'int64' | 'float32', data: BigInt64Array | Float32Array, dims: number[]) => unknown;
+  env?: { logLevel?: string };
 }
 
 export interface OrtSession {
@@ -44,7 +45,12 @@ export interface OrtSession {
  *  library cannot load on this system. */
 export function loadOrt(dir: string): Ort {
   const entry = join(dir, 'dist', 'index.js');
-  return createRequire(entry)(entry) as Ort;
+  const ort = createRequire(entry)(entry) as Ort;
+  // onnxruntime's own logger (read once, at the first session): errors only.
+  // Its warnings go straight to stderr — e.g. three ScatterND notes per load
+  // of the German Kokoro export, which are harmless.
+  if (ort.env) ort.env.logLevel = 'error';
+  return ort;
 }
 
 /** The GPU execution provider onnxruntime-node offers on this platform. */

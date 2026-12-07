@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { cleanIpa, phonemeSentences, sentences } from '../src/backend/local/phonemes.js';
+import { cleanIpa, misakiIpa, phonemeSentences, sentences } from '../src/backend/local/phonemes.js';
 
 describe('phonemes', () => {
+  it('writes tied espeak IPA in Kokoro (misaki) notation', () => {
+    // espeak-ng -v de --ipa --tie=^ "Heute bauen wir zwei Brücken, tschüss"
+    expect(misakiIpa('hˈɔ^ɪtə bˈa^ʊən viːɾ t^svˈa^ɪ bɾˈʏkən, t^ʃˈʏs')).toBe('hˈYtə bˈWən viːɾ ʦvˈI bɾˈykən, ʧˈys');
+    expect(misakiIpa('plain')).toBe('plain');
+  });
+
   it('splits sentences and drops ones without letters', () => {
     expect(sentences('Hallo Welt! Wie geht es?  ...  Gut.')).toEqual(['Hallo Welt!', 'Wie geht es?', 'Gut.']);
     expect(sentences('  \n\t ')).toEqual([]);

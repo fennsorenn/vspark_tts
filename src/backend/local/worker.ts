@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pickBackend, type Backend } from './accel.js';
 import { NativeVoice, loadOrt, type NativeBackend, type Ort } from './native.js';
-import { phonemeSentences } from './phonemes.js';
+import { misakiIpa, phonemeSentences } from './phonemes.js';
 
 export interface SynthJob {
   /** Engines to try, in order (see accel.ts). */
@@ -33,6 +33,8 @@ export interface SynthJob {
   voices?: string;
   lexicon?: string;
   espeak?: string;
+  /** `misaki`: espeak's IPA in Kokoro's notation (phonemes.ts). */
+  phonemes?: 'misaki';
   sid: number;
   speed: number;
   text: string;
@@ -96,14 +98,17 @@ function loadWasm(job: SynthJob & { sherpaDir: string }): SherpaTts {
   });
 }
 
-async function phonemize(dir: string, lang: string, sentence: string): Promise<string> {
+async function phonemize(dir: string, lang: string, sentence: string, misaki = false): Promise<string> {
   if (!espeak || espeakDir !== dir) {
     espeak = (await import(pathToFileURL(join(dir, 'dist', 'espeak-ng.js')).href)).default as EspeakFactory;
     espeakDir = dir;
   }
   // `--` ends the options: a sentence starting with "-" stays text.
-  const es = await espeak({ arguments: ['--phonout', 'out', '-q', '--ipa', '-v', lang, '--', sentence] });
-  return es.FS.readFile('out', { encoding: 'utf8' });
+  const es = await espeak({
+    arguments: ['--phonout', 'out', '-q', '--ipa', ...(misaki ? ['--tie=^'] : []), '-v', lang, '--', sentence],
+  });
+  const ipa = es.FS.readFile('out', { encoding: 'utf8' });
+  return misaki ? misakiIpa(ipa) : ipa;
 }
 
 type Loaded =
@@ -182,7 +187,8 @@ export async function synthesize(job: SynthJob, notes: string[] = []): Promise<S
     if (!job.espeakDir) throw new Error('espeak-ng is not installed');
     const dir = job.espeakDir;
     const lang = job.espeak;
-    phonemes = await phonemeSentences(job.text, (s) => phonemize(dir, lang, s));
+    const misaki = job.phonemes === 'misaki';
+    phonemes = await phonemeSentences(job.text, (s) => phonemize(dir, lang, s, misaki));
   }
   if (l.backend === 'wasm') {
     const t = l.tts;

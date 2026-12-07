@@ -124,6 +124,15 @@ export class LocalEngine {
     const voice = await resolveVoice(fetch, dataDir, voiceId, this.progress);
     let order = backendOrder(accel, !!voice.gpu, this.gpuState(accel).state);
     if (this.nativeFailed) order = order.filter((b) => b === 'wasm');
+    if (voice.nativeOnly) {
+      order = order.filter((b) => b !== 'wasm');
+      if (!order.length)
+        throw new TtsError(
+          accel === 'wasm'
+            ? 'this voice does not run on the WebAssembly engine (accel "wasm"); choose another accel or voice'
+            : 'this voice needs the native engine (onnxruntime), which could not be installed here'
+        );
+    }
     const espeakDir = voice.espeak ? await ensurePackage(fetch, dataDir, ENGINE_PACKAGES.espeak, this.progress) : undefined;
 
     let ortDir: string | undefined;
@@ -133,6 +142,7 @@ export class LocalEngine {
       } catch (e) {
         this.nativeFailed = true;
         this.opts.log.warn(`local voices: onnxruntime could not be installed (${(e as Error).message}); using WebAssembly`);
+        if (voice.nativeOnly) throw new TtsError('this voice needs the native engine (onnxruntime), which could not be installed here');
         order = ['wasm'];
       }
     }
@@ -162,6 +172,7 @@ export class LocalEngine {
       ...(voice.voices ? { voices: voice.voices } : {}),
       ...(voice.lexicon ? { lexicon: voice.lexicon } : {}),
       ...(voice.espeak ? { espeak: voice.espeak } : {}),
+      ...(voice.phonemes ? { phonemes: voice.phonemes } : {}),
       sid: voice.sid,
       speed: req.speed,
       text: req.text,

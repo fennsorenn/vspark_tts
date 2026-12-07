@@ -39,6 +39,10 @@ export interface ResolvedVoice {
   lexicon?: string;
   /** espeak-ng voice: phonemes for the model (absent: use `lexicon`). */
   espeak?: string;
+  /** How the phonemes are written (catalog `LocalVoice.phonemes`). */
+  phonemes?: 'misaki';
+  /** sherpa-onnx (wasm) cannot load the model. */
+  nativeOnly?: boolean;
   sid: number;
   /** A full-precision model for the GPU (catalog Kokoro), not yet fetched. */
   gpu?: { file: ModelFile; path: string };
@@ -177,6 +181,8 @@ export async function resolveVoice(
     tokens: join(dir, 'tokens.txt'),
     ...(m.engine === 'kokoro' ? { voices: join(dir, 'voices.bin') } : {}),
     ...(v.lexicon ? { lexicon: join(dir, v.lexicon) } : { espeak: v.espeak ?? 'en-us' }),
+    ...(v.phonemes ? { phonemes: v.phonemes } : {}),
+    ...(m.nativeOnly ? { nativeOnly: true } : {}),
     sid: v.sid,
     ...(m.gpuModel ? { gpu: { file: m.gpuModel, path: join(dir, m.gpuModel.name) } } : {}),
   };

@@ -22,6 +22,22 @@ export function cleanIpa(ipa: string): string {
     .trim();
 }
 
+/** espeak's tied pairs (`--tie=^`) → the one symbol Kokoro's own G2P
+ *  (misaki's espeak fallback) uses for them. */
+const MISAKI_TIES: [string, string][] = [
+  ['a^ɪ', 'I'], ['a^ʊ', 'W'], ['d^z', 'ʣ'], ['d^ʒ', 'ʤ'], ['e^ɪ', 'A'], ['o^ʊ', 'O'],
+  ['ə^ʊ', 'Q'], ['s^s', 'S'], ['t^s', 'ʦ'], ['t^ʃ', 'ʧ'], ['ɔ^ɪ', 'Y'],
+];
+
+/** IPA from espeak run with `--tie=^` → Kokoro's notation, as models
+ *  trained with misaki expect (the German fine-tune): tied pairs as one
+ *  symbol, other ties dropped, `ʏ` → `y`. */
+export function misakiIpa(ipa: string): string {
+  let p = ipa;
+  for (const [a, b] of MISAKI_TIES) p = p.split(a).join(b);
+  return p.replace(/\^/g, '').replace(/ʏ/g, 'y');
+}
+
 export async function phonemeSentences(text: string, espeak: (sentence: string) => Promise<string>): Promise<string[]> {
   const out: string[] = [];
   for (const s of sentences(text)) {

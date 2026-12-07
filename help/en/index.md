@@ -24,14 +24,23 @@ Add the ready-made action **!tts chat command** (Actions tab → drawer →
 
 Pick **Voice from: This computer** and a **Voice**:
 
-- **Piper** voices are fast and sound natural (German: Thorsten, Kerstin, and
-  Thorsten in eight moods; English: Lessac, Amy, Alba).
+- **Piper** voices are fast and sound natural. German: Thorsten (also in
+  higher quality and in eight moods), Kerstin, Eva K, Karlsson, Pavoque,
+  Ramona. English (UK): Alba, Alan, Cori, Jenny, Northern English, and the
+  four Semaine characters (Prudence, Spike, Obadiah, Poppy). English (US):
+  Lessac (also in higher quality), Amy, Bryce, HFC (female and male), Joe,
+  John, Kristin, Norman, Ryan, and four LibriTTS-R speakers. The *x_low* and
+  *low* voices (Eva K, Karlsson, Pavoque, Ramona, Kerstin) sound a bit
+  muffled; the *high quality* ones are larger and a little slower.
 - **Kokoro** voices sound richer and take longer: on a normal CPU about a
   fifth of the speech's length (a 5-second sentence in about one second), on
   an NVIDIA graphics card a few times faster. English, Spanish, French,
   Hindi, Italian and Portuguese.
+- **Kokoro · Deutsch · Anna** is a German Kokoro voice (a community
+  fine-tune). It needs the normal engine: it does not run with `accel` set
+  to `wasm` (below).
 
-The first message with a new voice downloads it (60–150 MB) and, once, the
+The first message with a new voice downloads it (20–160 MB) and, once, the
 speech engine (about 120 MB) into the plugin's data folder; that message is
 late, the next ones are not. Nothing is sent to the internet when speaking.
 

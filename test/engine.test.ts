@@ -88,6 +88,18 @@ describe('local engine: choosing the backend', () => {
     expect(jobs[0]!.lexicon).toMatch(/lexicon-us-en\.txt$/);
   });
 
+  it('a native-only voice (German Kokoro) never goes to wasm, and says so under accel wasm', async () => {
+    const { engine, jobs } = setup('cpu', { state: 'ready' }, ok('cpu'));
+    await engine.synth('kokoro-de-anna', req);
+    expect(jobs[0]!.backends).toEqual(['cpu']);
+    expect(jobs[0]!.espeak).toBe('de');
+    expect(jobs[0]!.phonemes).toBe('misaki');
+    expect(jobs[0]!.voices).toMatch(/kokoro-de-anna[/\\]voices\.bin$/);
+    const wasm = setup('wasm', { state: 'ready' }, ok('wasm'));
+    await expect(wasm.engine.synth('kokoro-de-anna', req)).rejects.toThrow(/does not run on the WebAssembly engine/);
+    expect(wasm.jobs).toEqual([]);
+  });
+
   it.runIf(!!gpuProvider())('auto: Kokoro on the GPU with the full-precision model, Piper on the CPU', async () => {
     const { engine, jobs } = setup('auto', { state: 'ready' }, ok('gpu'));
     await engine.synth('kokoro-af_heart', req);

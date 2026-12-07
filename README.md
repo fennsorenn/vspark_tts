@@ -48,8 +48,14 @@ accounts, composite extensions).
     when onnxruntime cannot be installed or loaded (then installed on demand).
 
   Piper voices come from the sherpa-onnx conversions (`csukuangfj/vits-piper-*`,
-  which carry the metadata both engines read); Kokoro v1.0 int8. Text →
-  phonemes through espeak-ng per clause; Kokoro English uses its lexicons.
+  which carry the metadata both engines read); Kokoro v1.0 int8. German
+  Kokoro ("Anna"): the Software Mansion fine-tune as exported by
+  `ovas10/kokoro-82m-german-onnx` (uint8 on the CPU, fp32 on the GPU) with
+  Kokoro v1.0's `tokens.txt`; it has no sherpa-onnx metadata, so it is
+  `nativeOnly` (never sent to wasm) and reads espeak's IPA in Kokoro's own
+  notation (`phonemes: 'misaki'`: `--tie=^`, tied pairs → one symbol, as
+  misaki's espeak fallback writes them). Text → phonemes through espeak-ng
+  per clause; Kokoro English uses its lexicons.
   Community voices: any Hugging Face repo in sherpa-onnx layout
   (`community:<owner>/<repo>[#sid][@espeak-lang]`), not pinned.
 

@@ -1,0 +1,32 @@
+# Push a tag `v<version>` matching plugin.json's version. The workflow builds
+# the plugin zip, attaches it (plus its .sha256 and the registry entry) to a
+# GitHub Release, and prints the entry to add to vspark's plugins/registry.json.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint && pnpm test
+      - name: Check tag matches plugin.json
+        run: |
+          v=$(node -p "require('./plugin.json').version")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != plugin.json v$v"; exit 1; }
+      - run: pnpm package
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*.zip
+            release/*.sha256
+            release/registry-entry.json
+          prerelease: ${{ contains(github.ref_name, '-') }}
+      - run: cat release/registry-entry.json >> "$GITHUB_STEP_SUMMARY"

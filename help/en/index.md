@@ -1,0 +1,109 @@
+# Text to Speech {#overview}
+
+Reads text out loud in your viewers (the browser source in OBS, or the editor
+with audio preview on): chat messages, alerts, anything an action or a logic
+graph produces. The speech comes from one of three places:
+
+- **This computer** — voices that run locally, free and offline. The first use
+  downloads the voice and the speech engine once.
+- **OpenAI-compatible server** — OpenAI itself, or a server you run yourself
+  (Kokoro-FastAPI, Speaches, LocalAI, …).
+- **ElevenLabs** — high-quality voices, with an ElevenLabs API key.
+
+## Speaking from an action {#step}
+
+Add the ready-made action **!tts chat command** (Actions tab → drawer →
+**Actions** → **Media**): viewers type `!tts hello` and it is read out as
+"*name*: hello". Or add the step **Speak text** to any action and write its
+**Text** with the trigger's placeholders, e.g. `${user} says ${message}`.
+
+**!skiptts for mods** lets moderators skip the message being read. The step
+**Control speech** can also clear what waits, or stop everything.
+
+## Voices on this computer {#local}
+
+Pick **Voice from: This computer** and a **Voice**:
+
+- **Piper** voices are fast and sound natural (German: Thorsten, Kerstin, and
+  Thorsten in eight moods; English: Lessac, Amy, Alba).
+- **Kokoro** voices sound richer but take a few seconds per sentence on a
+  normal CPU — fine for alerts, which wait until their speech is ready, but
+  slow for a busy chat. English, Spanish, French, Hindi, Italian and
+  Portuguese.
+
+The first message with a new voice downloads it (60–150 MB) and, once, the
+speech engine (about 35 MB) into the plugin's data folder; that message is
+late, the next ones are not. Nothing is sent to the internet when speaking.
+
+### Community voices {#community}
+
+Choose **Community voice…** and enter a Hugging Face repository in
+**sherpa-onnx format** (`owner/repo`): a Kokoro model (`model .onnx`,
+`voices.bin`, `tokens.txt`) or a Piper/VITS model (`.onnx` with sherpa-onnx
+metadata and `tokens.txt`). Add `#2` to use speaker 2, and `@de` (any espeak
+language code) when the model reads phonemes of that language — for example a
+German Kokoro model. Community voices are not checked by vspark: only use
+repositories you trust.
+
+## OpenAI-compatible servers and ElevenLabs {#accounts}
+
+These need an account in the **Accounts** window — the voice settings show
+**Set up in Accounts** until there is one.
+
+- **OpenAI-compatible**: the server address (ending in `/v1`; empty = OpenAI),
+  the API key if the server needs one, and optionally the model and the
+  default voice. Self-hosted servers on your computer usually need no key.
+- **ElevenLabs**: an API key (one limited to *Text to Speech* is enough), and
+  optionally the model and a default voice id.
+
+**Voice** in the speech settings overrides the account's default voice: a
+voice name such as `alloy` for OpenAI-compatible servers, a voice id for
+ElevenLabs.
+
+## Queue, modes and channels {#queue}
+
+Speech never talks over itself unless you want it to. Each message has a
+**mode** for when something is already speaking:
+
+- **Queue** — waits for the ones before it (default for chat).
+- **Overlap** — plays right away, alongside the rest (default for alerts).
+- **Interrupt** — stops the current one and plays now; the waiting ones stay.
+- **Interrupt + clear** — as Interrupt, and drops the waiting ones too.
+
+Messages take turns per **channel**; everything uses the channel `main`
+unless you name another. Two channels (say `chat` and `alerts`) play
+independently. Messages are generated while earlier ones play, so the next
+one starts without a pause. At most 20 wait per channel; texts are cut at 500
+characters.
+
+The mode is also an input of the **Text to Speech: Speak** logic node, so a
+graph can choose it per message (for example, interrupt for the broadcaster).
+
+## Alerts {#alerts}
+
+Open an alert's settings and switch on **Text to speech**. Its **Text** is
+`${message}` — the alert's own message — or any text with the alert's
+placeholders (`${displayName}`, `${amount}`, …). The alert waits until its
+speech is generated (at most **Wait for add-ons**, 20 s by default), then
+shows and speaks at the same time.
+
+When the speech is longer than the alert, the alert's **When an add-on runs
+longer** decides: let it finish after the alert, keep the alert up until it
+is done, or stop it with the alert.
+
+## Logic nodes {#nodes}
+
+- **Text to Speech: Speak** — speaks `text` on `speak`. Every setting is an
+  input. Outputs `started` (with the length in seconds), `finished` and
+  `failed` (the reason).
+- **Text to Speech: Control** — `skip`, `clear` or `stop` a channel (or `fire`
+  to run its `action` input).
+
+## When nothing is heard {#troubleshooting}
+
+- The viewer must be able to play audio: in OBS, the browser source's
+  *Control audio via OBS* routes it to the mixer.
+- The server log shows downloads of local voices and failures ("speech failed:
+  …").
+- Check the account in the Accounts window: its status shows whether the
+  server or the key was refused.

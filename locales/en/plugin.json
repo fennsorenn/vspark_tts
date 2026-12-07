@@ -1,0 +1,153 @@
+{
+  "steps": {
+    "tts_speak": {
+      "label": "Speak text",
+      "description": "Speaks a text in the viewers."
+    },
+    "tts_control": {
+      "label": "Control speech",
+      "description": "Skips, clears or stops what is being spoken."
+    }
+  },
+  "presets": {
+    "tts_chat_command": {
+      "label": "!tts chat command",
+      "description": "Viewers type !tts and a message; it is read out."
+    },
+    "tts_skip_command": {
+      "label": "!skiptts for mods",
+      "description": "Mods skip the message being read."
+    }
+  },
+  "input": {
+    "text": "Text"
+  },
+  "field": {
+    "provider": "Voice from",
+    "account": "Account",
+    "voice": "Voice",
+    "localVoice": "Voice",
+    "communityVoice": "Community voice",
+    "speed": "Speed",
+    "volume": "Volume",
+    "mode": "When something is already speaking",
+    "channel": "Channel",
+    "action": "Action"
+  },
+  "hint": {
+    "voice": "The service's voice: a voice name for OpenAI-compatible servers (e.g. alloy), a voice id for ElevenLabs. Empty: the account's default voice.",
+    "localVoice": "Voices that run on this computer. The first use downloads the voice (60–150 MB) and the speech engine once.",
+    "communityVoice": "A Hugging Face repository in sherpa-onnx format, e.g. owner/repo. Optional: #2 picks speaker 2, @de makes it read German text.",
+    "mode": "Queue: after the others. Overlap: right away. Interrupt: stops the current one. Interrupt + clear: also drops the waiting ones.",
+    "channel": "Speech on the same channel takes turns; different channels play independently. Default: main."
+  },
+  "option": {
+    "provider": {
+      "local": "This computer",
+      "openai": "OpenAI-compatible server",
+      "elevenlabs": "ElevenLabs"
+    },
+    "mode": {
+      "queue": "Queue",
+      "overlap": "Overlap",
+      "interrupt": "Interrupt",
+      "interrupt_clear": "Interrupt + clear"
+    },
+    "action": {
+      "skip": "Skip the current one",
+      "clear": "Clear the waiting ones",
+      "stop": "Stop everything"
+    },
+    "localVoice": {
+      "piper-de_DE-thorsten-medium": "Piper · Deutsch · Thorsten",
+      "piper-de_DE-kerstin-low": "Piper · Deutsch · Kerstin",
+      "piper-de_DE-thorsten_emotional-medium-amused": "Piper · Deutsch · Thorsten (amused)",
+      "piper-de_DE-thorsten_emotional-medium-angry": "Piper · Deutsch · Thorsten (angry)",
+      "piper-de_DE-thorsten_emotional-medium-disgusted": "Piper · Deutsch · Thorsten (disgusted)",
+      "piper-de_DE-thorsten_emotional-medium-drunk": "Piper · Deutsch · Thorsten (drunk)",
+      "piper-de_DE-thorsten_emotional-medium-neutral": "Piper · Deutsch · Thorsten (neutral)",
+      "piper-de_DE-thorsten_emotional-medium-sleepy": "Piper · Deutsch · Thorsten (sleepy)",
+      "piper-de_DE-thorsten_emotional-medium-surprised": "Piper · Deutsch · Thorsten (surprised)",
+      "piper-de_DE-thorsten_emotional-medium-whisper": "Piper · Deutsch · Thorsten (whisper)",
+      "piper-en_US-lessac-medium": "Piper · English (US) · Lessac",
+      "piper-en_US-amy-medium": "Piper · English (US) · Amy",
+      "piper-en_GB-alba-medium": "Piper · English (UK) · Alba",
+      "kokoro-af_alloy": "Kokoro · English (US) · Alloy",
+      "kokoro-af_aoede": "Kokoro · English (US) · Aoede",
+      "kokoro-af_bella": "Kokoro · English (US) · Bella",
+      "kokoro-af_heart": "Kokoro · English (US) · Heart",
+      "kokoro-af_jessica": "Kokoro · English (US) · Jessica",
+      "kokoro-af_kore": "Kokoro · English (US) · Kore",
+      "kokoro-af_nicole": "Kokoro · English (US) · Nicole",
+      "kokoro-af_nova": "Kokoro · English (US) · Nova",
+      "kokoro-af_river": "Kokoro · English (US) · River",
+      "kokoro-af_sarah": "Kokoro · English (US) · Sarah",
+      "kokoro-af_sky": "Kokoro · English (US) · Sky",
+      "kokoro-am_adam": "Kokoro · English (US) · Adam",
+      "kokoro-am_echo": "Kokoro · English (US) · Echo",
+      "kokoro-am_eric": "Kokoro · English (US) · Eric",
+      "kokoro-am_fenrir": "Kokoro · English (US) · Fenrir",
+      "kokoro-am_liam": "Kokoro · English (US) · Liam",
+      "kokoro-am_michael": "Kokoro · English (US) · Michael",
+      "kokoro-am_onyx": "Kokoro · English (US) · Onyx",
+      "kokoro-am_puck": "Kokoro · English (US) · Puck",
+      "kokoro-am_santa": "Kokoro · English (US) · Santa",
+      "kokoro-bf_alice": "Kokoro · English (UK) · Alice",
+      "kokoro-bf_emma": "Kokoro · English (UK) · Emma",
+      "kokoro-bf_isabella": "Kokoro · English (UK) · Isabella",
+      "kokoro-bf_lily": "Kokoro · English (UK) · Lily",
+      "kokoro-bm_daniel": "Kokoro · English (UK) · Daniel",
+      "kokoro-bm_fable": "Kokoro · English (UK) · Fable",
+      "kokoro-bm_george": "Kokoro · English (UK) · George",
+      "kokoro-bm_lewis": "Kokoro · English (UK) · Lewis",
+      "kokoro-ef_dora": "Kokoro · Español · Dora",
+      "kokoro-em_alex": "Kokoro · Español · Alex",
+      "kokoro-ff_siwis": "Kokoro · Français · Siwis",
+      "kokoro-hf_alpha": "Kokoro · हिन्दी · Alpha",
+      "kokoro-hf_beta": "Kokoro · हिन्दी · Beta",
+      "kokoro-hm_omega": "Kokoro · हिन्दी · Omega",
+      "kokoro-hm_psi": "Kokoro · हिन्दी · Psi",
+      "kokoro-if_sara": "Kokoro · Italiano · Sara",
+      "kokoro-im_nicola": "Kokoro · Italiano · Nicola",
+      "kokoro-pf_dora": "Kokoro · Português (BR) · Dora",
+      "kokoro-pm_alex": "Kokoro · Português (BR) · Alex",
+      "kokoro-pm_santa": "Kokoro · Português (BR) · Santa",
+      "kokoro-em_santa": "Kokoro · Español · Santa",
+      "community": "Community voice…"
+    }
+  },
+  "group": {
+    "tts": "Text to speech"
+  },
+  "setting": {
+    "template": "Text",
+    "provider": "Voice from",
+    "openaiAccount": "Account",
+    "elevenlabsAccount": "Account",
+    "voice": "Voice",
+    "localVoice": "Voice",
+    "communityVoice": "Community voice",
+    "speed": "Speed",
+    "volume": "Volume",
+    "mode": "When something is already speaking",
+    "channel": "Channel"
+  },
+  "account": {
+    "baseUrl": "Server address",
+    "apiKey": "API key",
+    "model": "Model",
+    "voice": "Default voice",
+    "voiceId": "Default voice id",
+    "openai": {
+      "label": "Text to speech: OpenAI-compatible",
+      "baseUrlHint": "Ends in /v1. Empty: OpenAI. For a server on this computer e.g. http://localhost:8880/v1.",
+      "apiKeyHint": "Needed for OpenAI; servers on your own computer usually need none.",
+      "setup": "Any server with OpenAI's speech API works: **OpenAI** itself (needs an API key from platform.openai.com), or one you run yourself such as **Kokoro-FastAPI**, **Speaches** or **LocalAI**.\n\nEnter the server address (ending in `/v1`; empty = OpenAI), the API key if it needs one, and optionally the model and default voice."
+    },
+    "elevenlabs": {
+      "label": "Text to speech: ElevenLabs",
+      "voiceHint": "The id from ElevenLabs' voice library (Voices → ID).",
+      "setup": "Create an API key at elevenlabs.io (Profile → API keys). A key limited to *Text to Speech* is enough. Optionally set the model (default `eleven_multilingual_v2`) and a default voice id."
+    }
+  }
+}

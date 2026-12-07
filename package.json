@@ -1,0 +1,21 @@
+{
+  "name": "vspark-plugin-tts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch",
+    "package": "node scripts/build.mjs && node scripts/package.mjs",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@vspark/plugin-sdk": "link:../vspark-tts/packages/plugin-sdk",
+    "esbuild": "^0.25.0",
+    "fflate": "^0.8.2",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.0"
+  },
+  "packageManager": "pnpm@9.15.0"
+}

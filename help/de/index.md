@@ -1,0 +1,120 @@
+# Sprachausgabe {#overview}
+
+Liest Text in deinen Viewern vor (die Browserquelle in OBS oder der Editor mit
+eingeschalteter Audiovorschau): Chatnachrichten, Alerts und alles, was eine
+Aktion oder ein Logik-Graph erzeugt. Die Sprache kommt von einer von drei
+Stellen:
+
+- **Diesem Computer** – Stimmen, die lokal laufen, kostenlos und offline. Beim
+  ersten Mal werden die Stimme und die Sprach-Engine einmalig heruntergeladen.
+- **OpenAI-kompatibler Server** – OpenAI selbst oder ein eigener Server
+  (Kokoro-FastAPI, Speaches, LocalAI, …).
+- **ElevenLabs** – hochwertige Stimmen, mit einem ElevenLabs-API-Schlüssel.
+
+## Sprechen aus einer Aktion {#step}
+
+Füge die fertige Aktion **!tts-Chatbefehl** hinzu (Tab Aktionen → Schublade →
+**Aktionen** → **Medien**): Zuschauer schreiben `!tts hallo`, und es wird als
+„*Name*: hallo" vorgelesen. Oder füge einer beliebigen Aktion den Schritt
+**Text sprechen** hinzu und schreibe seinen **Text** mit den Platzhaltern des
+Auslösers, z. B. `${user} sagt ${message}`.
+
+Mit **!skiptts für Mods** überspringen Moderatoren die Nachricht, die gerade
+gelesen wird. Der Schritt **Sprachausgabe steuern** kann auch die wartenden
+verwerfen oder alles stoppen.
+
+## Stimmen auf diesem Computer {#local}
+
+Wähle **Stimme von: Diesem Computer** und eine **Stimme**:
+
+- **Piper**-Stimmen sind schnell und klingen natürlich (Deutsch: Thorsten,
+  Kerstin und Thorsten in acht Stimmungen; Englisch: Lessac, Amy, Alba).
+- **Kokoro**-Stimmen klingen voller, brauchen auf einer normalen CPU aber ein
+  paar Sekunden pro Satz – gut für Alerts, die warten, bis ihre Sprache fertig
+  ist, für einen lebhaften Chat aber langsam. Englisch, Spanisch, Französisch,
+  Hindi, Italienisch und Portugiesisch.
+
+Die erste Nachricht mit einer neuen Stimme lädt sie herunter (60–150 MB) und
+einmalig die Sprach-Engine (etwa 35 MB) in den Datenordner des Plugins; diese
+Nachricht kommt verspätet, die nächsten nicht. Beim Sprechen wird nichts ins
+Internet geschickt.
+
+### Community-Stimmen {#community}
+
+Wähle **Community-Stimme…** und gib ein Hugging-Face-Repository im
+**sherpa-onnx-Format** an (`besitzer/repo`): ein Kokoro-Modell (`.onnx`-Modell,
+`voices.bin`, `tokens.txt`) oder ein Piper/VITS-Modell (`.onnx` mit
+sherpa-onnx-Metadaten und `tokens.txt`). Hänge `#2` an, um Sprecher 2 zu
+nutzen, und `@de` (ein beliebiger espeak-Sprachcode), wenn das Modell Phoneme
+dieser Sprache liest – zum Beispiel ein deutsches Kokoro-Modell.
+Community-Stimmen prüft vspark nicht: Nutze nur Repositories, denen du
+vertraust.
+
+## OpenAI-kompatible Server und ElevenLabs {#accounts}
+
+Diese brauchen ein Konto im Fenster **Konten** – die Spracheinstellungen
+zeigen **Unter Konten einrichten**, bis es eines gibt.
+
+- **OpenAI-kompatibel**: die Serveradresse (endet auf `/v1`; leer = OpenAI),
+  der API-Schlüssel, falls der Server einen braucht, und optional Modell und
+  Standardstimme. Eigene Server auf deinem Computer brauchen meist keinen
+  Schlüssel.
+- **ElevenLabs**: ein API-Schlüssel (einer nur für *Text to Speech* genügt) und
+  optional Modell und Standard-Stimm-ID.
+
+**Stimme** in den Spracheinstellungen ersetzt die Standardstimme des Kontos:
+ein Stimmname wie `alloy` bei OpenAI-kompatiblen Servern, eine Stimm-ID bei
+ElevenLabs.
+
+## Warteschlange, Modi und Kanäle {#queue}
+
+Die Sprachausgabe redet nie über sich selbst, außer du willst es. Jede
+Nachricht hat einen **Modus** für den Fall, dass schon etwas spricht:
+
+- **Warteschlange** – wartet auf die vorherigen (Standard für den Chat).
+- **Überlappen** – spielt sofort, zusammen mit den anderen (Standard für
+  Alerts).
+- **Unterbrechen** – stoppt die aktuelle und spielt sofort; die wartenden
+  bleiben.
+- **Unterbrechen + leeren** – wie Unterbrechen, verwirft aber auch die
+  wartenden.
+
+Nachrichten wechseln sich pro **Kanal** ab; alles nutzt den Kanal `main`,
+außer du nennst einen anderen. Zwei Kanäle (etwa `chat` und `alerts`) laufen
+unabhängig. Nachrichten werden erzeugt, während frühere noch laufen, so
+beginnt die nächste ohne Pause. Pro Kanal warten höchstens 20; Texte werden
+nach 500 Zeichen abgeschnitten.
+
+Der Modus ist auch ein Eingang des Logik-Knotens **Text to Speech: Speak**, so
+kann ein Graph ihn pro Nachricht wählen (zum Beispiel Unterbrechen für den
+Streamer).
+
+## Alerts {#alerts}
+
+Öffne die Einstellungen eines Alerts und schalte **Sprachausgabe** ein. Sein
+**Text** ist `${message}` – die eigene Nachricht des Alerts – oder ein
+beliebiger Text mit den Platzhaltern des Alerts (`${displayName}`,
+`${amount}`, …). Der Alert wartet, bis seine Sprache erzeugt ist (höchstens
+**Auf Erweiterungen warten**, standardmäßig 20 s), erscheint dann und spricht
+gleichzeitig.
+
+Ist die Sprache länger als der Alert, entscheidet **Wenn eine Erweiterung
+länger dauert** des Alerts: nach dem Alert zu Ende laufen lassen, den Alert
+stehen lassen, bis sie fertig ist, oder mit dem Alert beenden.
+
+## Logik-Knoten {#nodes}
+
+- **Text to Speech: Speak** – spricht `text` bei `speak`. Jede Einstellung ist
+  ein Eingang. Ausgänge: `started` (mit der Länge in Sekunden), `finished` und
+  `failed` (der Grund).
+- **Text to Speech: Control** – `skip`, `clear` oder `stop` für einen Kanal
+  (oder `fire`, um seinen Eingang `action` auszuführen).
+
+## Wenn nichts zu hören ist {#troubleshooting}
+
+- Der Viewer muss Audio abspielen dürfen: In OBS leitet *Audio über OBS
+  steuern* der Browserquelle es in den Mixer.
+- Das Server-Log zeigt Downloads lokaler Stimmen und Fehler („speech failed:
+  …").
+- Prüfe das Konto im Fenster Konten: Sein Status zeigt, ob der Server oder der
+  Schlüssel abgelehnt wurde.

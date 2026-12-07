@@ -38,6 +38,15 @@ export function misakiIpa(ipa: string): string {
   return p.replace(/\^/g, '').replace(/ʏ/g, 'y');
 }
 
+/** Phonemes as Piper models were trained on them: Piper's phonemizer
+ *  decomposes (NFD) espeak's output, so `ç` reached training as `c` plus a
+ *  combining cedilla, and the voices never learned the single `ç` symbol
+ *  their tokens.txt also lists. `ç` is the only symbol in the tables that
+ *  NFD changes. Kokoro was trained on the composed forms: not for it. */
+export function piperPhonemes(phonemes: string): string {
+  return phonemes.normalize('NFD');
+}
+
 export async function phonemeSentences(text: string, espeak: (sentence: string) => Promise<string>): Promise<string[]> {
   const out: string[] = [];
   for (const s of sentences(text)) {

@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pickBackend, type Backend } from './accel.js';
 import { NativeVoice, loadOrt, type NativeBackend, type Ort } from './native.js';
-import { misakiIpa, phonemeSentences } from './phonemes.js';
+import { misakiIpa, phonemeSentences, piperPhonemes } from './phonemes.js';
 
 export interface SynthJob {
   /** Engines to try, in order (see accel.ts). */
@@ -189,6 +189,7 @@ export async function synthesize(job: SynthJob, notes: string[] = []): Promise<S
     const lang = job.espeak;
     const misaki = job.phonemes === 'misaki';
     phonemes = await phonemeSentences(job.text, (s) => phonemize(dir, lang, s, misaki));
+    if (job.engine === 'piper') phonemes = phonemes.map(piperPhonemes);
   }
   if (l.backend === 'wasm') {
     const t = l.tts;

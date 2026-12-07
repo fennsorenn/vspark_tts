@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cleanIpa, misakiIpa, phonemeSentences, sentences } from '../src/backend/local/phonemes.js';
+import { cleanIpa, misakiIpa, phonemeSentences, piperPhonemes, sentences } from '../src/backend/local/phonemes.js';
+import { parseTokens, piperIds } from '../src/backend/local/ortfront.js';
 
 describe('phonemes', () => {
   it('writes tied espeak IPA in Kokoro (misaki) notation', () => {
@@ -26,5 +27,13 @@ describe('phonemes', () => {
     });
     expect(calls).toEqual(['Danke', 'Max', 'Bis bald']);
     expect(out).toEqual(['danke, max!', 'bis bald']);
+  });
+
+  it('gives Piper ç as c + combining cedilla, the form its voices were trained on', () => {
+    // Piper's tokens.txt lists ç (40) as well as c (31) and U+0327 (138).
+    const tokens = parseTokens('_ 0\n^ 1\n$ 2\nɪ 74\nç 40\nc 31\n\u0327 138\n');
+    expect(piperPhonemes('ɪç')).toBe('ɪc\u0327');
+    expect(piperIds(piperPhonemes('ɪç'), tokens)).toEqual([1, 0, 74, 0, 31, 0, 138, 0, 2]);
+    expect(piperPhonemes('ʃˈøːnə ʁˈʏkən')).toBe('ʃˈøːnə ʁˈʏkən');
   });
 });

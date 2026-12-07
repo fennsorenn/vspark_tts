@@ -27,19 +27,47 @@ accounts, composite extensions).
   length.
 - **ElevenLabs** `POST /v1/text-to-speech/<voice>?output_format=pcm_24000`,
   wrapped as WAV.
-- **Local**: sherpa-onnx 2.x (WebAssembly) in a worker thread. Nothing is
-  bundled: on first use the engine (`sherpa-onnx`, and `espeak-ng` for phoneme
-  voices — GPL-3.0, downloaded separately at run time) and the chosen voice
-  are downloaded into `ctx.dataDir`, pinned and hash-checked
-  ([src/shared/catalog.ts](src/shared/catalog.ts)). Piper voices come from the
-  sherpa-onnx conversions (`csukuangfj/vits-piper-*`, which carry the metadata
-  sherpa-onnx needs); Kokoro v1.0 int8. Text → phonemes through espeak-ng per
-  clause (sherpa-onnx 2.x has no built-in espeak); Kokoro English uses its
-  lexicons. Community voices: any Hugging Face repo in sherpa-onnx layout
+- **Local**: Piper and Kokoro voices in a worker thread, on one of two
+  engines ([src/backend/local/](src/backend/local/)). Nothing is bundled: on
+  first use the engine, `espeak-ng` for phoneme voices (GPL-3.0, downloaded
+  separately at run time) and the chosen voice are downloaded into
+  `ctx.dataDir`, pinned and hash-checked
+  ([src/shared/catalog.ts](src/shared/catalog.ts)).
+  - **Native** (default): `onnxruntime-node` 1.31.1 — only this platform's
+    `bin/` folder is unpacked (115 MB download, ~48 MB on disk). GPU through
+    CUDA on Linux x64 (the CUDA provider comes from onnxruntime's NuGet
+    package `Microsoft.ML.OnnxRuntime.Gpu.Linux`, as its own installer does:
+    245 MB download, 284 MB on disk; it needs the system's **CUDA 13**
+    runtime and **cuDNN 9**) or DirectML on Windows (in the npm package);
+    otherwise the CPU with up to 4 threads. The input handling is ours
+    ([ortfront.ts](src/backend/local/ortfront.ts)), ported from sherpa-onnx
+    2.0.3 so both engines produce the same speech. Kokoro on the GPU uses the
+    fp32 model (`csukuangfj/kokoro-multi-lang-v1_0`, 326 MB, fetched only
+    then): the int8 model is slower on CUDA than on the CPU.
+  - **WebAssembly**: sherpa-onnx 2.x, one thread — when `accel` is `wasm`, or
+    when onnxruntime cannot be installed or loaded (then installed on demand).
+
+  Piper voices come from the sherpa-onnx conversions (`csukuangfj/vits-piper-*`,
+  which carry the metadata both engines read); Kokoro v1.0 int8. Text →
+  phonemes through espeak-ng per clause; Kokoro English uses its lexicons.
+  Community voices: any Hugging Face repo in sherpa-onnx layout
   (`community:<owner>/<repo>[#sid][@espeak-lang]`), not pinned.
 
-Measured on a 16-core x64 CPU (one wasm thread): Piper ≈ 0.3 s per second of
-speech; Kokoro ≈ 2–3 s per second.
+Measured (16-core x64, RTX 3090; seconds of compute per second of speech,
+espeak included; Piper ≈ 0.06 of it is espeak):
+
+| | Piper (de, thorsten) | Kokoro (en, lexicon) | Kokoro (fr, espeak) |
+|---|---|---|---|
+| WebAssembly (1 thread) | 0.27 | 2.0 | 1.9 |
+| Native CPU (4 threads) | 0.08 | 0.21 | 0.25 |
+| Native GPU, CUDA (fp32 Kokoro) | 0.10 | 0.06 | 0.11 |
+
+`accel` (`config.json` → `plugins.config.tts.accel`, [accel.ts](src/backend/local/accel.ts)):
+`auto` (default: GPU for Kokoro when its libraries are found, else CPU;
+Piper on the CPU, where it is faster), `gpu` (GPU for every voice), `cpu`,
+`wasm`. Each falls back down the list (GPU → CPU → wasm) when a backend does
+not load; the server log says why. The worker is never `terminate()`d while
+onnxruntime runs (that aborts the process): it is asked to exit once idle.
 
 ## Queue
 
@@ -47,7 +75,8 @@ Per project and channel ([src/backend/queue.ts](src/backend/queue.ts)): modes
 `queue` / `overlap` / `interrupt` / `interrupt_clear`; utterances are generated
 on submit (ahead of their turn); "finished" is the audio's length after it was
 sent (viewers report nothing back). Config (`config.json` → `plugins.config.tts`):
-`maxQueue` (default 20 waiting per channel), `maxChars` (default 500).
+`maxQueue` (default 20 waiting per channel), `maxChars` (default 500),
+`accel` (above).
 
 ## Alert protocol
 

@@ -26,14 +26,34 @@ Pick **Voice from: This computer** and a **Voice**:
 
 - **Piper** voices are fast and sound natural (German: Thorsten, Kerstin, and
   Thorsten in eight moods; English: Lessac, Amy, Alba).
-- **Kokoro** voices sound richer but take a few seconds per sentence on a
-  normal CPU — fine for alerts, which wait until their speech is ready, but
-  slow for a busy chat. English, Spanish, French, Hindi, Italian and
-  Portuguese.
+- **Kokoro** voices sound richer and take longer: on a normal CPU about a
+  fifth of the speech's length (a 5-second sentence in about one second), on
+  an NVIDIA graphics card a few times faster. English, Spanish, French,
+  Hindi, Italian and Portuguese.
 
 The first message with a new voice downloads it (60–150 MB) and, once, the
-speech engine (about 35 MB) into the plugin's data folder; that message is
+speech engine (about 120 MB) into the plugin's data folder; that message is
 late, the next ones are not. Nothing is sent to the internet when speaking.
+
+### Graphics card and CPU {#accel}
+
+Voices run on the graphics card when one is usable, else on the CPU. Set
+`accel` in vspark's `config.json` under `plugins.config.tts` (next to
+`maxQueue` and `maxChars`) to choose:
+
+- `auto` (default) — Kokoro on the graphics card if it works, otherwise the
+  CPU. Piper always uses the CPU: it is faster there.
+- `gpu` — the graphics card for every voice (falls back to the CPU).
+- `cpu` — never the graphics card.
+- `wasm` — the slower, older engine (WebAssembly, one CPU core). Also used
+  automatically when the normal engine cannot start on this computer.
+
+The graphics card needs, on **Windows**, nothing extra (DirectML). On
+**Linux**, an NVIDIA card with the **CUDA 13** runtime and **cuDNN 9** (for
+CUDA 13) installed where programs find them. vspark then downloads the CUDA
+part of the engine (about 245 MB) and a full-precision Kokoro model (about
+330 MB) once. When something is missing, the server log says what and the
+voices use the CPU.
 
 ### Community voices {#community}
 

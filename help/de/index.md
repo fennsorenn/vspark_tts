@@ -29,15 +29,36 @@ Wähle **Stimme von: Diesem Computer** und eine **Stimme**:
 
 - **Piper**-Stimmen sind schnell und klingen natürlich (Deutsch: Thorsten,
   Kerstin und Thorsten in acht Stimmungen; Englisch: Lessac, Amy, Alba).
-- **Kokoro**-Stimmen klingen voller, brauchen auf einer normalen CPU aber ein
-  paar Sekunden pro Satz – gut für Alerts, die warten, bis ihre Sprache fertig
-  ist, für einen lebhaften Chat aber langsam. Englisch, Spanisch, Französisch,
-  Hindi, Italienisch und Portugiesisch.
+- **Kokoro**-Stimmen klingen voller und brauchen länger: auf einer normalen
+  CPU etwa ein Fünftel der Sprechdauer (ein 5-Sekunden-Satz in etwa einer
+  Sekunde), auf einer NVIDIA-Grafikkarte ein Mehrfaches schneller. Englisch,
+  Spanisch, Französisch, Hindi, Italienisch und Portugiesisch.
 
 Die erste Nachricht mit einer neuen Stimme lädt sie herunter (60–150 MB) und
-einmalig die Sprach-Engine (etwa 35 MB) in den Datenordner des Plugins; diese
+einmalig die Sprach-Engine (etwa 120 MB) in den Datenordner des Plugins; diese
 Nachricht kommt verspätet, die nächsten nicht. Beim Sprechen wird nichts ins
 Internet geschickt.
+
+### Grafikkarte und CPU {#accel}
+
+Die Stimmen laufen auf der Grafikkarte, wenn eine nutzbar ist, sonst auf der
+CPU. Mit `accel` in der `config.json` von vspark unter `plugins.config.tts` (neben
+`maxQueue` und `maxChars`) wählst du:
+
+- `auto` (Standard) – Kokoro auf der Grafikkarte, wenn sie funktioniert,
+  sonst auf der CPU. Piper nutzt immer die CPU: Dort ist es schneller.
+- `gpu` – die Grafikkarte für alle Stimmen (mit der CPU als Ausweichlösung).
+- `cpu` – nie die Grafikkarte.
+- `wasm` – die langsamere, ältere Engine (WebAssembly, ein CPU-Kern). Sie
+  springt auch von selbst ein, wenn die normale Engine auf diesem Computer
+  nicht startet.
+
+Für die Grafikkarte braucht es unter **Windows** nichts weiter (DirectML).
+Unter **Linux** eine NVIDIA-Karte mit installierter **CUDA-13**-Laufzeit und
+**cuDNN 9** (für CUDA 13), so dass Programme sie finden. vspark lädt dann
+einmalig den CUDA-Teil der Engine (etwa 245 MB) und ein Kokoro-Modell in voller
+Genauigkeit (etwa 330 MB). Fehlt etwas, steht im Server-Log, was – und die
+Stimmen nutzen die CPU.
 
 ### Community-Stimmen {#community}
 

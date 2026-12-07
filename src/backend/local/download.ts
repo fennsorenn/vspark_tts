@@ -4,9 +4,10 @@
  * reader for npm packages (no dependency: the plugin bundles everything).
  */
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { dirname, join, normalize, sep } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { createInflateRaw, gunzipSync } from 'node:zlib';
 import type { Fetch } from '../providers/types.js';
 
 export interface Expected {
@@ -75,9 +76,15 @@ export async function download(
 }
 
 /** Unpack a gzipped tar into `destDir`, dropping the leading `strip` path
- *  prefix (npm packages: `package/`). Only regular files are written; paths
- *  leaving `destDir` are refused. */
-export function extractTgz(tgz: Uint8Array, destDir: string, strip = 'package/'): string[] {
+ *  prefix (npm packages: `package/`). Only regular files are written (and of
+ *  those only the ones `keep` accepts, by stripped path); paths leaving
+ *  `destDir` are refused. */
+export function extractTgz(
+  tgz: Uint8Array,
+  destDir: string,
+  strip = 'package/',
+  keep: (path: string) => boolean = () => true
+): string[] {
   const tar = gunzipSync(tgz);
   const written: string[] = [];
   const text = (o: number, n: number) => {
@@ -115,9 +122,68 @@ export function extractTgz(tgz: Uint8Array, destDir: string, strip = 'package/')
     const rel = name.startsWith(strip) ? name.slice(strip.length) : name;
     const target = normalize(join(destDir, rel));
     if (!target.startsWith(root)) throw new Error(`archive entry outside its folder: ${name}`);
+    if (!keep(rel)) continue;
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, body);
     written.push(rel);
   }
   return written;
+}
+
+/**
+ * Copy entries out of a zip file (a NuGet package) into `destDir`, flat:
+ * `wanted` maps entry path → file name. Streams each entry (the archive can
+ * be hundreds of MB); stored and deflated entries only, no zip64.
+ */
+export async function extractZipEntries(zipPath: string, wanted: Record<string, string>, destDir: string): Promise<void> {
+  const fd = openSync(zipPath, 'r');
+  const at = (pos: number, len: number) => {
+    const b = Buffer.alloc(len);
+    readSync(fd, b, 0, len, pos);
+    return b;
+  };
+  const found = new Map<string, { method: number; size: number; local: number }>();
+  try {
+    const size = fstatSync(fd).size;
+    const tailLen = Math.min(size, 22 + 0xffff);
+    const tail = at(size - tailLen, tailLen);
+    const eocd = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    if (eocd < 0) throw new Error('not a zip file');
+    const count = tail.readUInt16LE(eocd + 10);
+    const cdSize = tail.readUInt32LE(eocd + 12);
+    const cd = at(tail.readUInt32LE(eocd + 16), cdSize);
+    for (let o = 0, i = 0; i < count; i++) {
+      if (cd.readUInt32LE(o) !== 0x02014b50) throw new Error('bad zip central directory');
+      const method = cd.readUInt16LE(o + 10);
+      const compressed = cd.readUInt32LE(o + 20);
+      const nameLen = cd.readUInt16LE(o + 28);
+      const extraLen = cd.readUInt16LE(o + 30);
+      const commentLen = cd.readUInt16LE(o + 32);
+      const local = cd.readUInt32LE(o + 42);
+      const name = cd.toString('utf8', o + 46, o + 46 + nameLen);
+      if (name in wanted) found.set(name, { method, size: compressed, local });
+      o += 46 + nameLen + extraLen + commentLen;
+    }
+    for (const name of Object.keys(wanted)) if (!found.has(name)) throw new Error(`${name} is missing from the archive`);
+    for (const [name, e] of found) {
+      const head = at(e.local, 30);
+      if (head.readUInt32LE(0) !== 0x04034b50) throw new Error('bad zip entry');
+      const start = e.local + 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
+      const file = wanted[name]!;
+      if (file.includes('/') || file.includes('\\') || file.startsWith('.')) throw new Error(`bad target name ${file}`);
+      const target = join(destDir, file);
+      mkdirSync(destDir, { recursive: true });
+      if (e.size === 0) {
+        writeFileSync(target, new Uint8Array(0));
+        continue;
+      }
+      const src = createReadStream(zipPath, { start, end: start + e.size - 1 });
+      if (e.method === 8) await pipeline(src, createInflateRaw(), createWriteStream(`${target}.part`));
+      else if (e.method === 0) await pipeline(src, createWriteStream(`${target}.part`));
+      else throw new Error(`unsupported zip compression ${e.method}`);
+      renameSync(`${target}.part`, target);
+    }
+  } finally {
+    closeSync(fd);
+  }
 }

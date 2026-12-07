@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { download, extractTgz } from '../src/backend/local/download.js';
+import { download, extractTgz, extractZipEntries } from '../src/backend/local/download.js';
 
 /** A tar with the given files (ustar, regular files). */
 function tar(files: Record<string, string>): Uint8Array {
@@ -60,5 +61,38 @@ describe('local engine downloads', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tts-dl-'));
     const f = (async () => new Response('no', { status: 404 })) as unknown as typeof fetch;
     await expect(download(f, 'u', join(dir, 'x'), {})).rejects.toThrow(/404/);
+  });
+
+  it('extracts only the entries the filter keeps', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tts-tgz-'));
+    const files = extractTgz(
+      tar({ 'package/dist/index.js': 'x', 'package/bin/linux/x64/a.node': 'a', 'package/bin/win32/x64/a.dll': 'w' }),
+      dir,
+      'package/',
+      (p) => !p.startsWith('bin/') || p.startsWith('bin/linux/x64/')
+    );
+    expect(files).toEqual(['dist/index.js', 'bin/linux/x64/a.node']);
+    expect(existsSync(join(dir, 'bin/win32'))).toBe(false);
+  });
+
+  it('copies chosen zip entries (deflated and stored) flat into a folder', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tts-zip-'));
+    const zip = join(dir, 'p.nupkg');
+    const big = 'cuda'.repeat(10_000);
+    writeFileSync(
+      zip,
+      zipSync({
+        'runtimes/linux-x64/native/libbig.so': [new TextEncoder().encode(big), { level: 9 }],
+        'runtimes/linux-x64/native/libsmall.so': [new TextEncoder().encode('s'), { level: 0 }],
+        'README.md': new TextEncoder().encode('readme'),
+      })
+    );
+    const out = join(dir, 'bin');
+    await extractZipEntries(zip, { 'runtimes/linux-x64/native/libbig.so': 'libbig.so', 'runtimes/linux-x64/native/libsmall.so': 'libsmall.so' }, out);
+    expect(readFileSync(join(out, 'libbig.so'), 'utf8')).toBe(big);
+    expect(readFileSync(join(out, 'libsmall.so'), 'utf8')).toBe('s');
+    expect(existsSync(join(out, 'README.md'))).toBe(false);
+    await expect(extractZipEntries(zip, { 'nope.so': 'nope.so' }, out)).rejects.toThrow(/missing/);
+    await expect(extractZipEntries(zip, { 'README.md': '../evil' }, out)).rejects.toThrow(/bad target/);
   });
 });

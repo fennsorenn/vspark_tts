@@ -21,6 +21,7 @@
     "api.openai.com",
     "api.elevenlabs.io",
     "huggingface.co",
-    "registry.npmjs.org"
+    "registry.npmjs.org",
+    "api.nuget.org"
   ]
 }

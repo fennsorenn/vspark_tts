@@ -2,13 +2,21 @@
  * The local provider: installs what a voice needs on first use, then
  * synthesizes in a worker thread, one utterance at a time. The worker exits
  * after a while without work (a loaded voice holds a few hundred MB).
+ *
+ * Engine choice (accel.ts): the native engine (onnxruntime-node, GPU or CPU)
+ * when it installs and loads, else sherpa-onnx (wasm) — installed only once
+ * something needs it.
  */
+import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
+import { ENGINE_PACKAGES, ORT_CUDA } from '../../shared/catalog.js';
 import type { Fetch, SpeechAudio, SynthRequest } from '../providers/types.js';
 import { TtsError } from '../providers/types.js';
 import { floatToWav, wavDuration } from '../wav.js';
-import { ensureEngine, resolveVoice, type InstallProgress } from './install.js';
-import type { SynthJob } from './worker.js';
+import { asAccel, backendOrder, missingLibs, type Accel, type Backend } from './accel.js';
+import { ensureCudaProvider, ensureGpuModel, ensureOrt, ensurePackage, resolveVoice, type InstallProgress } from './install.js';
+import { gpuProvider } from './native.js';
+import type { SynthJob, SynthResult } from './worker.js';
 
 const IDLE_MS = 5 * 60_000;
 /** Longest one utterance may take to synthesize (Kokoro on a slow CPU). */
@@ -20,17 +28,51 @@ export interface LocalEngineOptions {
   /** The worker script (dist/local-worker.mjs). */
   workerUrl: URL;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
-  /** Replaces the worker (tests). */
-  run?: (job: SynthJob) => Promise<{ samples: Float32Array; sampleRate: number }>;
+  /** The plugin config's `accel` (default `auto`). */
+  accel?: () => unknown;
+  /** Replaces the worker (tests); throw a `NeedWasm` to ask for sherpa-onnx. */
+  run?: (job: SynthJob) => Promise<SynthResult>;
+  /** Replaces the GPU library check (tests). */
+  gpuState?: () => GpuState;
 }
+
+/** GPU execution provider on this machine: `ready` (its libraries are
+ *  there), `missing` (some are not: `missing` lists them), `none`. */
+export type GpuState = { state: 'ready' } | { state: 'missing'; missing: string[] } | { state: 'none'; why: string };
+
+/** The worker could not load a native backend and has no wasm engine yet. */
+export class NeedWasm extends Error {}
+
+/** CPU threads for the native engine: half the cores, at most 4 (measured:
+ *  Kokoro 1 → 4 threads ≈ 2.5× faster, 8 only ≈ 20 % more). */
+const THREADS = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
+
+export function detectGpu(): GpuState {
+  const ep = gpuProvider();
+  if (!ep) return { state: 'none', why: `no GPU support for ${process.platform}/${process.arch}` };
+  if (ep === 'dml') return { state: 'ready' };
+  const missing = missingLibs(ORT_CUDA.requires);
+  if (missing.includes('libcuda.so.1')) return { state: 'none', why: 'no NVIDIA driver (libcuda.so.1)' };
+  return missing.length ? { state: 'missing', missing } : { state: 'ready' };
+}
+
+const describe = (b: Backend) =>
+  b === 'gpu' ? `the GPU (${gpuProvider() === 'dml' ? 'DirectML' : 'CUDA'})` : b === 'cpu' ? `the CPU (onnxruntime, ${THREADS} threads)` : 'the CPU (WebAssembly)';
 
 export class LocalEngine {
   private worker: Worker | undefined;
   private nextId = 1;
-  private pending = new Map<number, { resolve: (v: { samples: Float32Array; sampleRate: number }) => void; reject: (e: Error) => void }>();
+  private pending = new Map<number, { resolve: (v: SynthResult) => void; reject: (e: Error) => void }>();
   private chain: Promise<unknown> = Promise.resolve();
   private idle: NodeJS.Timeout | undefined;
   private lastLogged = new Map<string, number>();
+  private logged = new Set<string>();
+  private gpu: GpuState | undefined;
+  /** onnxruntime failed to install: native backends are off (until restart). */
+  private nativeFailed = false;
+  /** Something needed the wasm engine: install it up front from now on. */
+  private wasmNeeded = false;
+  private lastBackend: Backend | undefined;
 
   constructor(private readonly opts: LocalEngineOptions) {}
 
@@ -49,17 +91,67 @@ export class LocalEngine {
     if (step === 0 || step === 10) this.opts.log.info(`downloading ${what}: ${Math.round(received / 1e6)} / ${Math.round(total / 1e6)} MB`);
   };
 
+  private once(level: 'info' | 'warn', msg: string): void {
+    if (this.logged.has(msg)) return;
+    this.logged.add(msg);
+    this.opts.log[level](msg);
+  }
+
+  private gpuState(accel: Accel): GpuState {
+    this.gpu ??= (this.opts.gpuState ?? detectGpu)();
+    const g = this.gpu;
+    if (g.state === 'missing' && accel !== 'cpu' && accel !== 'wasm')
+      this.once(
+        'warn',
+        `local voices: GPU (CUDA) ${accel === 'gpu' ? 'may not load' : 'not used'} — missing ${g.missing.join(', ')}. ` +
+          'It needs the CUDA 13 runtime and cuDNN 9 for CUDA 13 on the library path; using the CPU.'
+      );
+    if (g.state === 'none' && accel === 'gpu') this.once('warn', `local voices: accel "gpu" but ${g.why}; using the CPU`);
+    return g;
+  }
+
   private async synthNow(voiceId: string, req: SynthRequest): Promise<SpeechAudio> {
     if (req.signal?.aborted) throw new TtsError('cancelled');
     const dataDir = this.opts.dataDir();
-    const voice = await resolveVoice(this.opts.fetch, dataDir, voiceId, this.progress);
-    const engine = await ensureEngine(this.opts.fetch, dataDir, !!voice.espeak, this.progress);
+    const fetch = this.opts.fetch;
+    const accel = asAccel(this.opts.accel?.());
+    const voice = await resolveVoice(fetch, dataDir, voiceId, this.progress);
+    let order = backendOrder(accel, voice.engine, this.gpuState(accel).state);
+    if (this.nativeFailed) order = order.filter((b) => b === 'wasm');
+    const espeakDir = voice.espeak ? await ensurePackage(fetch, dataDir, ENGINE_PACKAGES.espeak, this.progress) : undefined;
+
+    let ortDir: string | undefined;
+    if (order[0] !== 'wasm') {
+      try {
+        ortDir = await ensureOrt(fetch, dataDir, this.progress);
+      } catch (e) {
+        this.nativeFailed = true;
+        this.opts.log.warn(`local voices: onnxruntime could not be installed (${(e as Error).message}); using WebAssembly`);
+        order = ['wasm'];
+      }
+    }
+    let gpuModel: string | undefined;
+    if (order[0] === 'gpu' && ortDir) {
+      try {
+        if (gpuProvider() === 'cuda') await ensureCudaProvider(fetch, dataDir, ortDir, this.progress);
+        gpuModel = await ensureGpuModel(fetch, voice, this.progress);
+      } catch (e) {
+        this.once('warn', `local voices: GPU files could not be downloaded (${(e as Error).message}); using the CPU`);
+        order = order.filter((b) => b !== 'gpu');
+      }
+    }
+    const sherpa = () => ensurePackage(fetch, dataDir, ENGINE_PACKAGES.sherpa, this.progress);
+    const sherpaDir = order[0] === 'wasm' || this.wasmNeeded ? await sherpa() : undefined;
     if (req.signal?.aborted) throw new TtsError('cancelled');
+
     const job: SynthJob = {
-      sherpaDir: engine.sherpaDir,
-      ...(engine.espeakDir ? { espeakDir: engine.espeakDir } : {}),
+      backends: order,
+      ...(sherpaDir ? { sherpaDir } : {}),
+      ...(ortDir ? { ortDir } : {}),
+      ...(espeakDir ? { espeakDir } : {}),
       engine: voice.engine,
       model: voice.model,
+      ...(gpuModel ? { gpuModel } : {}),
       tokens: voice.tokens,
       ...(voice.voices ? { voices: voice.voices } : {}),
       ...(voice.lexicon ? { lexicon: voice.lexicon } : {}),
@@ -67,14 +159,28 @@ export class LocalEngine {
       sid: voice.sid,
       speed: req.speed,
       text: req.text,
+      threads: THREADS,
     };
-    const out = await (this.opts.run ?? ((j: SynthJob) => this.runInWorker(j)))(job);
+    const run = this.opts.run ?? ((j: SynthJob) => this.runInWorker(j));
+    let out: SynthResult;
+    try {
+      out = await run(job);
+    } catch (e) {
+      if (!(e instanceof NeedWasm)) throw e;
+      this.wasmNeeded = true;
+      out = await run({ ...job, sherpaDir: await sherpa() });
+    }
+    for (const n of out.notes) this.once('warn', `local voices: ${n}`);
+    if (out.backend !== this.lastBackend) {
+      this.lastBackend = out.backend;
+      this.opts.log.info(`local voices run on ${describe(out.backend)}`);
+    }
     if (out.samples.length === 0) throw new TtsError('nothing to say');
     const data = floatToWav(out.samples, out.sampleRate);
     return { data, mime: 'audio/wav', duration: wavDuration(data) ?? out.samples.length / out.sampleRate };
   }
 
-  private runInWorker(job: SynthJob): Promise<{ samples: Float32Array; sampleRate: number }> {
+  private runInWorker(job: SynthJob): Promise<SynthResult> {
     const w = this.ensureWorker();
     clearTimeout(this.idle);
     const id = this.nextId++;
@@ -97,17 +203,18 @@ export class LocalEngine {
       w.postMessage({ id, job });
     }).finally(() => {
       if (this.pending.size === 0) this.idle = setTimeout(() => this.dispose(), IDLE_MS);
-    }) as Promise<{ samples: Float32Array; sampleRate: number }>;
+    }) as Promise<SynthResult>;
   }
 
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
     const w = new Worker(this.opts.workerUrl);
-    w.on('message', (m: { id: number; ok: boolean; samples?: Float32Array; sampleRate?: number; error?: string }) => {
+    w.on('message', (m: { id: number; ok: boolean; error?: string; needWasm?: boolean } & Partial<SynthResult>) => {
       const p = this.pending.get(m.id);
       if (!p) return;
       this.pending.delete(m.id);
-      if (m.ok) p.resolve({ samples: m.samples!, sampleRate: m.sampleRate! });
+      if (m.ok) p.resolve({ samples: m.samples!, sampleRate: m.sampleRate!, backend: m.backend!, notes: m.notes ?? [] });
+      else if (m.needWasm) p.reject(new NeedWasm(m.error ?? 'no native engine'));
       else p.reject(new TtsError(m.error ?? 'local voice failed'));
     });
     w.on('error', (e) => {
@@ -116,7 +223,10 @@ export class LocalEngine {
       this.worker = undefined;
     });
     w.on('exit', () => {
-      if (this.worker === w) this.worker = undefined;
+      // Only an unexpected exit fails what waits: after restart() the
+      // pending jobs may already belong to the next worker.
+      if (this.worker !== w) return;
+      this.worker = undefined;
       this.failAll(new TtsError('local voice stopped'));
     });
     this.worker = w;
@@ -128,10 +238,16 @@ export class LocalEngine {
     this.pending.clear();
   }
 
+  /** Retire the worker: it finishes what it runs and exits by itself
+   *  (terminate() during an onnxruntime call aborts the process). The next
+   *  job starts a new one. */
   private restart(): void {
     const w = this.worker;
     this.worker = undefined;
-    void w?.terminate();
+    this.failAll(new TtsError('local voice stopped'));
+    if (!w) return;
+    w.unref();
+    w.postMessage({ exit: true });
   }
 
   dispose(): void {

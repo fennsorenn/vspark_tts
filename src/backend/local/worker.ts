@@ -1,22 +1,34 @@
 /**
  * local-worker.mjs — runs the local engine off the server's main thread
- * (synthesis takes seconds). Loads sherpa-onnx (wasm) and espeak-ng (wasm)
- * from the plugin's data folder; keeps the last loaded voice.
+ * (synthesis takes seconds): onnxruntime-node (GPU / CPU, native.ts) or
+ * sherpa-onnx (wasm), whichever of the job's `backends` loads first, and
+ * espeak-ng (wasm) for phonemes. Keeps the last loaded voice.
  *
- * Protocol: `{ id, job: SynthJob }` → `{ id, ok: true, samples, sampleRate }`
- * or `{ id, ok: false, error }`.
+ * Protocol: `{ id, job: SynthJob }` → `{ id, ok: true, samples, sampleRate,
+ * backend, notes }` or `{ id, ok: false, error, needWasm? }` — `needWasm`:
+ * nothing native loaded and the job carried no sherpa-onnx folder yet.
+ * `{ exit: true }`: finish the current job, release the voice, exit.
  */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parentPort } from 'node:worker_threads';
+import { pickBackend, type Backend } from './accel.js';
+import { NativeVoice, loadOrt, type NativeBackend, type Ort } from './native.js';
 import { phonemeSentences } from './phonemes.js';
 
 export interface SynthJob {
-  sherpaDir: string;
+  /** Engines to try, in order (see accel.ts). */
+  backends: Backend[];
+  /** sherpa-onnx (wasm); absent until it is needed. */
+  sherpaDir?: string;
+  /** onnxruntime-node; absent when the native engine is not installed. */
+  ortDir?: string;
   espeakDir?: string;
   engine: 'piper' | 'kokoro';
   model: string;
+  /** Model for the GPU (full precision), if the voice has one. */
+  gpuModel?: string;
   tokens: string;
   voices?: string;
   lexicon?: string;
@@ -24,6 +36,16 @@ export interface SynthJob {
   sid: number;
   speed: number;
   text: string;
+  /** CPU threads for the native engine. */
+  threads: number;
+}
+
+export interface SynthResult {
+  samples: Float32Array;
+  sampleRate: number;
+  backend: Backend;
+  /** Why earlier backends were skipped (logged by the engine). */
+  notes: string[];
 }
 
 interface SherpaTts {
@@ -39,16 +61,10 @@ type EspeakFactory = (opts: { arguments: string[] }) => Promise<{
   FS: { readFile(path: string, opts: { encoding: 'utf8' }): string };
 }>;
 
-let loadedKey = '';
-let tts: SherpaTts | undefined;
 let espeak: EspeakFactory | undefined;
 let espeakDir = '';
 
-function loadTts(job: SynthJob): SherpaTts {
-  const key = JSON.stringify([job.sherpaDir, job.engine, job.model, job.tokens, job.voices, job.lexicon]);
-  if (tts && key === loadedKey) return tts;
-  tts?.free?.();
-  tts = undefined;
+function loadWasm(job: SynthJob & { sherpaDir: string }): SherpaTts {
   const sherpa = createRequire(join(job.sherpaDir, 'index.js'))(join(job.sherpaDir, 'index.js')) as {
     createOfflineTts(cfg: unknown): SherpaTts;
   };
@@ -63,7 +79,7 @@ function loadTts(job: SynthJob): SherpaTts {
           offlineTtsVitsModelConfig: empty,
           offlineTtsKokoroModelConfig: { ...empty, model: job.model, tokens: job.tokens, voices: job.voices ?? '', lexicon: job.lexicon ?? '' },
         };
-  tts = sherpa.createOfflineTts({
+  return sherpa.createOfflineTts({
     offlineTtsModelConfig: {
       ...model,
       offlineTtsMatchaModelConfig: empty,
@@ -78,8 +94,6 @@ function loadTts(job: SynthJob): SherpaTts {
     ruleFars: '',
     maxNumSentences: 1,
   });
-  loadedKey = key;
-  return tts;
 }
 
 async function phonemize(dir: string, lang: string, sentence: string): Promise<string> {
@@ -92,29 +106,145 @@ async function phonemize(dir: string, lang: string, sentence: string): Promise<s
   return es.FS.readFile('out', { encoding: 'utf8' });
 }
 
-export async function synthesize(job: SynthJob): Promise<{ samples: Float32Array; sampleRate: number }> {
-  const t = loadTts(job);
+type Loaded =
+  | { key: string; backend: 'wasm'; tts: SherpaTts }
+  | { key: string; backend: NativeBackend; voice: NativeVoice };
+
+let loaded: Loaded | undefined;
+let ort: Ort | undefined;
+/** Backends that failed to load, for this worker's life: `gpu` / `cpu` when
+ *  the runtime or the GPU itself failed, `<backend>|<voice key>` when only
+ *  that voice did. */
+const broken = new Map<string, string>();
+
+class NeedWasm extends Error {}
+
+async function unload(): Promise<void> {
+  const l = loaded;
+  loaded = undefined;
+  if (l?.backend === 'wasm') l.tts.free?.();
+  else await l?.voice.release().catch(() => undefined);
+}
+
+async function load(job: SynthJob, notes: string[]): Promise<Loaded> {
+  const key = JSON.stringify([job.engine, job.model, job.gpuModel, job.tokens, job.voices, job.lexicon]);
+  const order = job.backends.filter((b) => !broken.has(b) && !broken.has(`${b}|${key}`));
+  if (loaded && loaded.key === key && loaded.backend === order[0]) return loaded;
+  await unload();
+  let needWasm = false;
+  try {
+    const picked = await pickBackend(order, async (b): Promise<Loaded> => {
+      if (b === 'wasm') {
+        if (!job.sherpaDir) {
+          needWasm = true;
+          throw new NeedWasm('not installed yet');
+        }
+        return { key, backend: 'wasm', tts: loadWasm({ ...job, sherpaDir: job.sherpaDir }) };
+      }
+      if (!job.ortDir) throw new Error('onnxruntime is not installed');
+      try {
+        ort ??= loadOrt(job.ortDir);
+      } catch (e) {
+        const msg = `onnxruntime does not load here: ${(e as Error)?.message ?? String(e)}`;
+        broken.set('gpu', msg);
+        broken.set('cpu', msg);
+        throw new Error(msg);
+      }
+      try {
+        const model = b === 'gpu' && job.gpuModel ? job.gpuModel : job.model;
+        const spec = {
+          engine: job.engine,
+          model,
+          tokens: job.tokens,
+          ...(job.voices ? { voices: job.voices } : {}),
+          ...(job.lexicon ? { lexicon: job.lexicon } : {}),
+        };
+        return { key, backend: b, voice: await NativeVoice.load(ort, spec, b, job.threads) };
+      } catch (e) {
+        // A GPU that does not come up stays off; a CPU failure is the voice's.
+        broken.set(b === 'gpu' ? 'gpu' : `${b}|${key}`, (e as Error)?.message ?? String(e));
+        throw e;
+      }
+    });
+    for (const f of picked.failed) notes.push(`${f.backend} unavailable: ${f.error}`);
+    loaded = picked.value;
+    return loaded;
+  } catch (e) {
+    if (needWasm) throw new NeedWasm((e as Error).message);
+    throw e;
+  }
+}
+
+export async function synthesize(job: SynthJob, notes: string[] = []): Promise<SynthResult> {
+  const l = await load(job, notes);
+  let phonemes: string[] | undefined;
   if (job.espeak) {
     if (!job.espeakDir) throw new Error('espeak-ng is not installed');
     const dir = job.espeakDir;
     const lang = job.espeak;
-    const phonemes = await phonemeSentences(job.text, (s) => phonemize(dir, lang, s));
-    if (phonemes.length === 0) return { samples: new Float32Array(0), sampleRate: t.sampleRate };
-    return t.generateWithConfig(job.text, {
-      sid: job.sid,
-      speed: job.speed,
-      phonemeCodepoints: phonemes.map((p) => Array.from(p).map((c) => c.codePointAt(0)!)),
-    });
+    phonemes = await phonemeSentences(job.text, (s) => phonemize(dir, lang, s));
   }
-  return t.generateWithConfig(job.text, { sid: job.sid, speed: job.speed });
+  if (l.backend === 'wasm') {
+    const t = l.tts;
+    if (phonemes?.length === 0) return { samples: new Float32Array(0), sampleRate: t.sampleRate, backend: 'wasm', notes };
+    const out = phonemes
+      ? t.generateWithConfig(job.text, {
+          sid: job.sid,
+          speed: job.speed,
+          phonemeCodepoints: phonemes.map((p) => Array.from(p).map((c) => c.codePointAt(0)!)),
+        })
+      : t.generateWithConfig(job.text, { sid: job.sid, speed: job.speed });
+    return { ...out, backend: 'wasm', notes };
+  }
+  try {
+    const samples = await l.voice.synth({ text: job.text, ...(phonemes ? { phonemes } : {}) }, job.sid, job.speed);
+    return { samples, sampleRate: l.voice.sampleRate, backend: l.backend, notes };
+  } catch (e) {
+    if (l.backend !== 'gpu') throw e;
+    // A GPU that loaded but fails to run (out of memory, driver): stay on
+    // the next backend from now on.
+    const msg = (e as Error)?.message ?? String(e);
+    broken.set('gpu', msg);
+    notes.push(`gpu failed while speaking: ${msg}`);
+    await unload();
+    return synthesize(job, notes);
+  }
 }
 
-parentPort?.on('message', async (msg: { id: number; job: SynthJob }) => {
+let busy = 0;
+let exiting = false;
+
+/** Leave once idle: terminating a thread while onnxruntime loads or runs a
+ *  model aborts the whole process, so the engine never terminates this
+ *  worker — it asks it to exit. */
+async function exitWhenIdle(): Promise<void> {
+  if (!exiting || busy > 0) return;
+  await unload();
+  process.exit(0);
+}
+
+parentPort?.on('message', async (msg: { id: number; job: SynthJob } | { exit: true }) => {
+  if ('exit' in msg) {
+    exiting = true;
+    return exitWhenIdle();
+  }
+  busy++;
   try {
     const out = await synthesize(msg.job);
     const samples = new Float32Array(out.samples);
-    parentPort!.postMessage({ id: msg.id, ok: true, samples, sampleRate: out.sampleRate }, [samples.buffer]);
+    parentPort!.postMessage(
+      { id: msg.id, ok: true, samples, sampleRate: out.sampleRate, backend: out.backend, notes: out.notes },
+      [samples.buffer]
+    );
   } catch (e) {
-    parentPort!.postMessage({ id: msg.id, ok: false, error: (e as Error)?.message ?? String(e) });
+    parentPort!.postMessage({
+      id: msg.id,
+      ok: false,
+      error: (e as Error)?.message ?? String(e),
+      ...(e instanceof NeedWasm ? { needWasm: true } : {}),
+    });
+  } finally {
+    busy--;
+    await exitWhenIdle();
   }
 });

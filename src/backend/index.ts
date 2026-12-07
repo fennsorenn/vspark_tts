@@ -23,6 +23,7 @@ const factory: BackendFactory = (sdk) => {
         dataDir: () => c.dataDir,
         workerUrl: new URL('./local-worker.mjs', import.meta.url),
         log: c.log,
+        accel: () => (c.config as { accel?: unknown }).accel,
       });
       service = new SpeechService(c, sdk.fetch, local);
       c.accounts.defineProvider(openaiProvider(sdk.fetch));

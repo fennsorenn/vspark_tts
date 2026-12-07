@@ -1,7 +1,9 @@
 /**
  * What the local engine needs on disk, fetched on first use into the
  * plugin's data folder (`ctx.dataDir`):
- *   engine/<package>-<version>/   sherpa-onnx (wasm) and espeak-ng (wasm)
+ *   engine/<package>-<version>/   sherpa-onnx (wasm), espeak-ng (wasm),
+ *                                 onnxruntime-node (this platform's binaries;
+ *                                 + the CUDA provider on Linux x64)
  *   models/<model id>/            catalog voices (hash-pinned)
  *   models/community/<owner>__<repo>/   community voices (not pinned)
  */
@@ -9,14 +11,17 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import {
   ENGINE_PACKAGES,
+  ORT_CUDA,
+  ORT_PACKAGES,
   localVoice,
   modelDef,
   parseCommunityVoice,
   type EnginePackage,
   type ModelDef,
+  type ModelFile,
 } from '../../shared/catalog.js';
 import type { Fetch } from '../providers/types.js';
-import { download, extractTgz } from './download.js';
+import { download, extractTgz, extractZipEntries } from './download.js';
 
 /** Reports download progress: what (file / package name), bytes so far, total. */
 export type InstallProgress = (what: string, received: number, total: number) => void;
@@ -35,20 +40,23 @@ export interface ResolvedVoice {
   /** espeak-ng voice: phonemes for the model (absent: use `lexicon`). */
   espeak?: string;
   sid: number;
+  /** A full-precision model for the GPU (catalog Kokoro), not yet fetched. */
+  gpu?: { file: ModelFile; path: string };
 }
 
 export async function ensurePackage(
   fetch: Fetch,
   dataDir: string,
   pkg: EnginePackage,
-  progress?: InstallProgress
+  progress?: InstallProgress,
+  opts: { dir?: string; keep?: (path: string) => boolean } = {}
 ): Promise<string> {
-  const dir = join(dataDir, 'engine', `${pkg.name}-${pkg.version}`);
+  const dir = opts.dir ?? join(dataDir, 'engine', `${pkg.name}-${pkg.version}`);
   if (existsSync(join(dir, '.complete'))) return dir;
   rmSync(dir, { recursive: true, force: true });
   const tgzPath = `${dir}.tgz`;
   const tgz = await download(fetch, pkg.tarball, tgzPath, { integrity: pkg.integrity }, (r, t) => progress?.(pkg.name, r, t || pkg.size), true);
-  extractTgz(tgz!, dir);
+  extractTgz(tgz!, dir, 'package/', opts.keep);
   writeFileSync(join(dir, '.complete'), pkg.version);
   rmSync(tgzPath, { force: true });
   return dir;
@@ -170,19 +178,51 @@ export async function resolveVoice(
     ...(m.engine === 'kokoro' ? { voices: join(dir, 'voices.bin') } : {}),
     ...(v.lexicon ? { lexicon: join(dir, v.lexicon) } : { espeak: v.espeak ?? 'en-us' }),
     sid: v.sid,
+    ...(m.gpuModel ? { gpu: { file: m.gpuModel, path: join(dir, m.gpuModel.name) } } : {}),
   };
 }
 
-/** The engine packages a voice needs (espeak-ng only for phoneme voices). */
-export async function ensureEngine(
-  fetch: Fetch,
-  dataDir: string,
-  needsEspeak: boolean,
-  progress?: InstallProgress
-): Promise<{ sherpaDir: string; espeakDir?: string }> {
-  const sherpaDir = await ensurePackage(fetch, dataDir, ENGINE_PACKAGES.sherpa, progress);
-  const espeakDir = needsEspeak ? await ensurePackage(fetch, dataDir, ENGINE_PACKAGES.espeak, progress) : undefined;
-  return { sherpaDir, ...(espeakDir ? { espeakDir } : {}) };
+/** Fetch a voice's GPU model (if it has one); its path. */
+export async function ensureGpuModel(fetch: Fetch, voice: ResolvedVoice, progress?: InstallProgress): Promise<string | undefined> {
+  if (!voice.gpu) return undefined;
+  const f = voice.gpu.file;
+  await download(fetch, f.url, voice.gpu.path, { sha256: f.sha256 }, (r, t) => progress?.(f.name, r, t || f.size));
+  return voice.gpu.path;
+}
+
+/** onnxruntime-node's native folder for this platform (inside its package). */
+export const ortBinDir = (ortDir: string, platform: string = process.platform, arch: string = process.arch) =>
+  join(ortDir, 'bin', 'napi-v6', platform, arch);
+
+/** onnxruntime-node with only this platform's binaries, and
+ *  onnxruntime-common next to it in `node_modules/`. Its folder. */
+export async function ensureOrt(fetch: Fetch, dataDir: string, progress?: InstallProgress): Promise<string> {
+  const pkg = ORT_PACKAGES.node;
+  const bin = `bin/napi-v6/${process.platform}/${process.arch}/`;
+  const dir = await ensurePackage(fetch, dataDir, pkg, progress, {
+    keep: (p) => p === 'package.json' || p.startsWith('dist/') || p.startsWith(bin),
+  });
+  if (!existsSync(join(dir, bin, 'onnxruntime_binding.node')))
+    throw new Error(`onnxruntime-node ${pkg.version} has no build for ${process.platform}/${process.arch}`);
+  await ensurePackage(fetch, dataDir, ORT_PACKAGES.common, progress, {
+    dir: join(dir, 'node_modules', ORT_PACKAGES.common.name),
+  });
+  return dir;
+}
+
+/** The CUDA execution provider (Linux x64), from its NuGet package, next to
+ *  libonnxruntime where onnxruntime looks for it. */
+export async function ensureCudaProvider(fetch: Fetch, dataDir: string, ortDir: string, progress?: InstallProgress): Promise<void> {
+  const bin = ortBinDir(ortDir, 'linux', 'x64');
+  const files = Object.values(ORT_CUDA.files);
+  if (files.every((f) => existsSync(join(bin, f)))) return;
+  const nupkg = join(dataDir, 'engine', 'onnxruntime-cuda.nupkg');
+  await download(fetch, ORT_CUDA.url, nupkg, { integrity: ORT_CUDA.integrity }, (r, t) => progress?.('onnxruntime CUDA provider', r, t || ORT_CUDA.size));
+  try {
+    await extractZipEntries(nupkg, ORT_CUDA.files, bin);
+  } finally {
+    rmSync(nupkg, { force: true });
+  }
 }
 
 /** What is installed (for logs / status). */

@@ -1,0 +1,108 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ENGINE_PACKAGES, MODELS, ORT_CUDA, ORT_PACKAGES } from '../src/shared/catalog.js';
+import { LocalEngine, NeedWasm, type GpuState } from '../src/backend/local/engine.js';
+import { gpuProvider } from '../src/backend/local/native.js';
+import type { SynthJob, SynthResult } from '../src/backend/local/worker.js';
+
+const touch = (p: string) => {
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, 'x');
+};
+
+/** A data folder with everything "installed", so nothing is downloaded. */
+function dataDir(): string {
+  const d = mkdtempSync(join(tmpdir(), 'tts-engine-'));
+  const ort = join(d, 'engine', `${ORT_PACKAGES.node.name}-${ORT_PACKAGES.node.version}`);
+  const bin = join(ort, 'bin', 'napi-v6', process.platform, process.arch);
+  touch(join(ort, '.complete'));
+  touch(join(bin, 'onnxruntime_binding.node'));
+  for (const f of Object.values(ORT_CUDA.files)) touch(join(bin, f));
+  touch(join(ort, 'node_modules', 'onnxruntime-common', '.complete'));
+  for (const p of Object.values(ENGINE_PACKAGES)) touch(join(d, 'engine', `${p.name}-${p.version}`, '.complete'));
+  for (const m of MODELS) for (const f of [...m.files, ...(m.gpuModel ? [m.gpuModel] : [])]) touch(join(d, 'models', m.id, f.name));
+  return d;
+}
+
+function setup(accel: string, gpu: GpuState, run: (job: SynthJob, n: number) => Promise<SynthResult>) {
+  const d = dataDir();
+  const logs: string[] = [];
+  const jobs: SynthJob[] = [];
+  const engine = new LocalEngine({
+    fetch: (() => Promise.reject(new Error('no network in tests'))) as unknown as typeof fetch,
+    dataDir: () => d,
+    workerUrl: new URL('file:///nowhere'),
+    log: { info: (...a) => logs.push(`info ${a.join(' ')}`), warn: (...a) => logs.push(`warn ${a.join(' ')}`) },
+    accel: () => accel,
+    gpuState: () => gpu,
+    run: (job) => {
+      jobs.push(job);
+      return run(job, jobs.length);
+    },
+  });
+  return { engine, logs, jobs };
+}
+
+const ok = (backend: SynthResult['backend'], notes: string[] = []) => async (): Promise<SynthResult> => ({
+  samples: new Float32Array(2205).fill(0.1),
+  sampleRate: 22050,
+  backend,
+  notes,
+});
+const req = { text: 'Hallo', voice: '', speed: 1 };
+
+describe('local engine: choosing the backend', () => {
+  it('cpu: native first, wasm not installed up front', async () => {
+    const { engine, jobs, logs } = setup('cpu', { state: 'ready' }, ok('cpu'));
+    const audio = await engine.synth('piper-de_DE-thorsten-medium', req);
+    expect(audio.duration).toBeCloseTo(0.1);
+    expect(jobs[0]!.backends).toEqual(['cpu', 'wasm']);
+    expect(jobs[0]!.ortDir).toMatch(/onnxruntime-node-1\.31\.1$/);
+    expect(jobs[0]!.sherpaDir).toBeUndefined();
+    expect(jobs[0]!.espeak).toBe('de');
+    expect(logs).toEqual([expect.stringMatching(/^info local voices run on the CPU \(onnxruntime/)]);
+  });
+
+  it('installs and retries with wasm when nothing native loads', async () => {
+    const { engine, jobs, logs } = setup('auto', { state: 'none', why: 'no NVIDIA driver' }, async (job, n) => {
+      if (n === 1) throw new NeedWasm('no native engine');
+      return ok('wasm', ['cpu unavailable: onnxruntime does not load here'])();
+    });
+    await engine.synth('piper-de_DE-thorsten-medium', req);
+    expect(jobs.map((j) => !!j.sherpaDir)).toEqual([false, true]);
+    expect(logs).toContain('warn local voices: cpu unavailable: onnxruntime does not load here');
+    // From now on sherpa-onnx comes with every job.
+    await engine.synth('piper-de_DE-thorsten-medium', req);
+    expect(jobs[2]!.sherpaDir).toBeDefined();
+  });
+
+  it('wasm: only sherpa-onnx', async () => {
+    const { engine, jobs } = setup('wasm', { state: 'ready' }, ok('wasm'));
+    await engine.synth('kokoro-af_heart', req);
+    expect(jobs[0]!.backends).toEqual(['wasm']);
+    expect(jobs[0]!.sherpaDir).toBeDefined();
+    expect(jobs[0]!.ortDir).toBeUndefined();
+    expect(jobs[0]!.lexicon).toMatch(/lexicon-us-en\.txt$/);
+  });
+
+  it.runIf(!!gpuProvider())('auto: Kokoro on the GPU with the full-precision model, Piper on the CPU', async () => {
+    const { engine, jobs } = setup('auto', { state: 'ready' }, ok('gpu'));
+    await engine.synth('kokoro-af_heart', req);
+    expect(jobs[0]!.backends).toEqual(['gpu', 'cpu', 'wasm']);
+    expect(jobs[0]!.gpuModel).toMatch(/model\.fp32\.onnx$/);
+    await engine.synth('piper-de_DE-thorsten-medium', req);
+    expect(jobs[1]!.backends).toEqual(['cpu', 'wasm']);
+    expect(jobs[1]!.gpuModel).toBeUndefined();
+  });
+
+  it('auto with GPU libraries missing: says which, once, and uses the CPU', async () => {
+    const { engine, jobs, logs } = setup('auto', { state: 'missing', missing: ['libcudnn.so.9'] }, ok('cpu'));
+    await engine.synth('kokoro-af_heart', req);
+    await engine.synth('kokoro-af_heart', req);
+    expect(jobs[0]!.backends).toEqual(['cpu', 'wasm']);
+    expect(logs.filter((l) => l.includes('libcudnn.so.9'))).toHaveLength(1);
+    expect(logs.filter((l) => l.startsWith('info'))).toHaveLength(1);
+  });
+});

@@ -40,6 +40,52 @@ export const ENGINE_PACKAGES: Record<'sherpa' | 'espeak', EnginePackage> = {
   },
 };
 
+/**
+ * The native engine: onnxruntime-node (CPU everywhere; DirectML is in the
+ * package on Windows). Only this platform's `bin/` folder is unpacked (the
+ * package holds every platform's, ~300 MB). `size` is the download.
+ */
+export const ORT_PACKAGES: Record<'node' | 'common', EnginePackage> = {
+  node: {
+    name: 'onnxruntime-node',
+    version: '1.31.1',
+    tarball: 'https://registry.npmjs.org/onnxruntime-node/-/onnxruntime-node-1.31.1.tgz',
+    integrity:
+      'sha512-ijnSghbDHVWaQ2nDPmVccPlCHI8kH1Mx1aJ4a/qzRP16bBcVs4E3EqZQKZCkhWnbqN1tuQWxagimFtDpbPYYQw==',
+    size: 115_391_311,
+    license: 'MIT',
+  },
+  common: {
+    name: 'onnxruntime-common',
+    version: '1.31.1',
+    tarball: 'https://registry.npmjs.org/onnxruntime-common/-/onnxruntime-common-1.31.1.tgz',
+    integrity:
+      'sha512-F+nnYNiQtmNJ95V6R/isBJqiVpdANCrsMEg1OaF+Bkbl3GAtzWLR7Ng17Ld0QtYtYJyotOHPJzOQn1Y6PLZjpg==',
+    size: 72_322,
+    license: 'MIT',
+  },
+};
+
+/**
+ * The CUDA execution provider for Linux x64. It is not in the npm package:
+ * onnxruntime-node's install script takes it from this NuGet package (same
+ * version). `integrity` is NuGet's own package hash (SHA-512). It loads the
+ * system's CUDA **13** runtime and cuDNN 9 (`requires`), which are not
+ * downloaded.
+ */
+export const ORT_CUDA = {
+  url: 'https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.31.1/microsoft.ml.onnxruntime.gpu.linux.1.31.1.nupkg',
+  integrity: 'sha512-iB4gKnPUwfeJN01l5Yeuz40Uy1IM/8v1pj/DTrvslbqYNsMEBhw4Mp8LcJgDAGo7zkLlkSFqgJCV9zWXkMgdjQ==',
+  size: 244_926_281,
+  /** Archive entry → file name next to libonnxruntime. */
+  files: {
+    'runtimes/linux-x64/native/libonnxruntime_providers_cuda.so': 'libonnxruntime_providers_cuda.so',
+    'runtimes/linux-x64/native/libonnxruntime_providers_shared.so': 'libonnxruntime_providers_shared.so',
+  } as Record<string, string>,
+  requires: ['libcuda.so.1', 'libcudart.so.13', 'libcublas.so.13', 'libcublasLt.so.13', 'libcurand.so.10', 'libcudnn.so.9'],
+  license: 'MIT',
+};
+
 /** One file of a voice model. */
 export interface ModelFile {
   /** Name in the model's folder. */
@@ -54,6 +100,9 @@ export interface ModelDef {
   id: string;
   engine: 'piper' | 'kokoro';
   files: ModelFile[];
+  /** A full-precision model for the GPU (int8 runs slowly there), fetched
+   *  only when the voice runs on the GPU. */
+  gpuModel?: ModelFile;
   license: string;
 }
 
@@ -126,6 +175,13 @@ export const MODELS: ModelDef[] = [
       { name: 'lexicon-us-en.txt', url: kokoroUrl('lexicon-us-en.txt'), sha256: '7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14', size: 5_956_885 },
       { name: 'lexicon-gb-en.txt', url: kokoroUrl('lexicon-gb-en.txt'), sha256: 'c4cbb37316f62210dff52718a7afcaae24f50c032cc75ab47ae67b831d1049e7', size: 6_366_635 },
     ],
+    // Same voices.bin / tokens / lexicons as the int8 conversion.
+    gpuModel: {
+      name: 'model.fp32.onnx',
+      url: 'https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0/resolve/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b/model.onnx',
+      sha256: 'b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11',
+      size: 325_560_556,
+    },
   },
 ];
 

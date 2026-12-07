@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ENGINE_PACKAGES, MODELS, ORT_CUDA, ORT_PACKAGES } from '../src/shared/catalog.js';
 import { LocalEngine, NeedWasm, type GpuState } from '../src/backend/local/engine.js';
@@ -33,7 +34,7 @@ function setup(accel: string, gpu: GpuState, run: (job: SynthJob, n: number) => 
   const engine = new LocalEngine({
     fetch: (() => Promise.reject(new Error('no network in tests'))) as unknown as typeof fetch,
     dataDir: () => d,
-    workerUrl: new URL('file:///nowhere'),
+    entryUrl: new URL('file:///nowhere'),
     log: { info: (...a) => logs.push(`info ${a.join(' ')}`), warn: (...a) => logs.push(`warn ${a.join(' ')}`) },
     accel: () => accel,
     gpuState: () => gpu,
@@ -104,5 +105,45 @@ describe('local engine: choosing the backend', () => {
     expect(jobs[0]!.backends).toEqual(['cpu', 'wasm']);
     expect(logs.filter((l) => l.includes('libcudnn.so.9'))).toHaveLength(1);
     expect(logs.filter((l) => l.startsWith('info'))).toHaveLength(1);
+  });
+});
+
+describe('local engine: the child process', () => {
+  /** A stand-in for local-engine.mjs: crashes on "crash", hangs on "hang". */
+  function fakeChild(): URL {
+    const f = join(mkdtempSync(join(tmpdir(), 'tts-child-')), 'child.mjs');
+    writeFileSync(
+      f,
+      `process.on('message', (m) => {
+        if (m.job.text === 'crash') process.kill(process.pid, 'SIGSEGV');
+        if (m.job.text === 'hang') return;
+        process.send({ id: m.id, ok: true, samples: new Float32Array(2205).fill(0.1), sampleRate: 22050, backend: 'cpu', notes: [], pid: process.pid });
+      });
+      process.on('disconnect', () => process.exit(0));`
+    );
+    return pathToFileURL(f);
+  }
+
+  it('a crash fails only the current job, is logged, and the next job gets a new child', async () => {
+    const d = dataDir();
+    const logs: string[] = [];
+    const engine = new LocalEngine({
+      fetch: (() => Promise.reject(new Error('no network'))) as unknown as typeof fetch,
+      dataDir: () => d,
+      entryUrl: fakeChild(),
+      log: { info: (...a) => logs.push(`info ${a.join(' ')}`), warn: (...a) => logs.push(`warn ${a.join(' ')}`) },
+      accel: () => 'cpu',
+      gpuState: () => ({ state: 'none', why: 'test' }),
+    });
+    try {
+      const first = await engine.synth('piper-de_DE-thorsten-medium', req);
+      expect(first.duration).toBeCloseTo(0.1);
+      await expect(engine.synth('piper-de_DE-thorsten-medium', { ...req, text: 'crash' })).rejects.toThrow(/crashed \(signal SIGSEGV\)/);
+      expect(logs.some((l) => l.startsWith('warn local voice engine stopped unexpectedly'))).toBe(true);
+      const again = await engine.synth('piper-de_DE-thorsten-medium', req);
+      expect(again.duration).toBeCloseTo(0.1);
+    } finally {
+      engine.dispose();
+    }
   });
 });

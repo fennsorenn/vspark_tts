@@ -1,18 +1,18 @@
 /**
- * local-worker.mjs — runs the local engine off the server's main thread
- * (synthesis takes seconds): onnxruntime-node (GPU / CPU, native.ts) or
+ * local-engine.mjs — the local engine in a child process of the server
+ * (`child_process.fork`, IPC with `serialization: 'advanced'`), so a crash
+ * of native code ends only this process: onnxruntime-node (GPU / CPU, native.ts) or
  * sherpa-onnx (wasm), whichever of the job's `backends` loads first, and
  * espeak-ng (wasm) for phonemes. Keeps the last loaded voice.
  *
  * Protocol: `{ id, job: SynthJob }` → `{ id, ok: true, samples, sampleRate,
  * backend, notes }` or `{ id, ok: false, error, needWasm? }` — `needWasm`:
  * nothing native loaded and the job carried no sherpa-onnx folder yet.
- * `{ exit: true }`: finish the current job, release the voice, exit.
+ * The process exits when the server goes away (IPC disconnect).
  */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parentPort } from 'node:worker_threads';
 import { pickBackend, type Backend } from './accel.js';
 import { NativeVoice, loadOrt, type NativeBackend, type Ort } from './native.js';
 import { phonemeSentences } from './phonemes.js';
@@ -211,40 +211,24 @@ export async function synthesize(job: SynthJob, notes: string[] = []): Promise<S
   }
 }
 
-let busy = 0;
-let exiting = false;
+const send = (m: unknown) => process.send?.(m);
 
-/** Leave once idle: terminating a thread while onnxruntime loads or runs a
- *  model aborts the whole process, so the engine never terminates this
- *  worker — it asks it to exit. */
-async function exitWhenIdle(): Promise<void> {
-  if (!exiting || busy > 0) return;
-  await unload();
-  process.exit(0);
+if (process.send) {
+  process.on('message', async (msg: { id: number; job: SynthJob }) => {
+    try {
+      const out = await synthesize(msg.job);
+      send({ id: msg.id, ok: true, samples: out.samples, sampleRate: out.sampleRate, backend: out.backend, notes: out.notes });
+    } catch (e) {
+      send({
+        id: msg.id,
+        ok: false,
+        error: (e as Error)?.message ?? String(e),
+        ...(e instanceof NeedWasm ? { needWasm: true } : {}),
+      });
+    }
+  });
+  // The server exited or dropped us: leave at once. SIGKILL rather than
+  // exit(): exiting while onnxruntime runs aborts with a core dump.
+  process.on('disconnect', () => process.kill(process.pid, 'SIGKILL'));
+  process.on('SIGTERM', () => process.kill(process.pid, 'SIGKILL'));
 }
-
-parentPort?.on('message', async (msg: { id: number; job: SynthJob } | { exit: true }) => {
-  if ('exit' in msg) {
-    exiting = true;
-    return exitWhenIdle();
-  }
-  busy++;
-  try {
-    const out = await synthesize(msg.job);
-    const samples = new Float32Array(out.samples);
-    parentPort!.postMessage(
-      { id: msg.id, ok: true, samples, sampleRate: out.sampleRate, backend: out.backend, notes: out.notes },
-      [samples.buffer]
-    );
-  } catch (e) {
-    parentPort!.postMessage({
-      id: msg.id,
-      ok: false,
-      error: (e as Error)?.message ?? String(e),
-      ...(e instanceof NeedWasm ? { needWasm: true } : {}),
-    });
-  } finally {
-    busy--;
-    await exitWhenIdle();
-  }
-});

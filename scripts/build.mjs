@@ -17,8 +17,8 @@ const entries = {
   backend: { src: 'src/backend/index.ts', platform: 'node' },
   shared: { src: 'src/shared/index.ts', platform: 'neutral' },
   ui: { src: 'src/ui/index.tsx', platform: 'browser' },
-  // The local engine's worker thread (loaded by backend.mjs, not by vspark).
-  'local-worker': { src: 'src/backend/local/worker.ts', platform: 'node' },
+  // The local engine's child process (forked by backend.mjs, not loaded by vspark).
+  'local-engine': { src: 'src/backend/local/worker.ts', platform: 'node' },
 };
 
 rmSync(dist, { recursive: true, force: true });

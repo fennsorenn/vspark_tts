@@ -1,14 +1,18 @@
 /**
  * The local provider: installs what a voice needs on first use, then
- * synthesizes in a worker thread, one utterance at a time. The worker exits
- * after a while without work (a loaded voice holds a few hundred MB).
+ * synthesizes in a child process (local-engine.mjs), one utterance at a
+ * time. A separate process, not a worker thread: native code (onnxruntime)
+ * that crashes or aborts ends only the child, never the server. The child is
+ * stopped after a while without work (a loaded voice holds a few hundred MB)
+ * and started again on the next job.
  *
  * Engine choice (accel.ts): the native engine (onnxruntime-node, GPU or CPU)
  * when it installs and loads, else sherpa-onnx (wasm) — installed only once
  * something needs it.
  */
 import { availableParallelism } from 'node:os';
-import { Worker } from 'node:worker_threads';
+import { fork, type ChildProcess } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { ENGINE_PACKAGES, ORT_CUDA } from '../../shared/catalog.js';
 import type { Fetch, SpeechAudio, SynthRequest } from '../providers/types.js';
 import { TtsError } from '../providers/types.js';
@@ -21,12 +25,14 @@ import type { SynthJob, SynthResult } from './worker.js';
 const IDLE_MS = 5 * 60_000;
 /** Longest one utterance may take to synthesize (Kokoro on a slow CPU). */
 const JOB_TIMEOUT_MS = 120_000;
+/** After SIGTERM, how long the child gets before SIGKILL. */
+const KILL_GRACE_MS = 2_000;
 
 export interface LocalEngineOptions {
   fetch: Fetch;
   dataDir: () => string;
-  /** The worker script (dist/local-worker.mjs). */
-  workerUrl: URL;
+  /** The child's script (dist/local-engine.mjs). */
+  entryUrl: URL;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
   /** The plugin config's `accel` (default `auto`). */
   accel?: () => unknown;
@@ -60,7 +66,7 @@ const describe = (b: Backend) =>
   b === 'gpu' ? `the GPU (${gpuProvider() === 'dml' ? 'DirectML' : 'CUDA'})` : b === 'cpu' ? `the CPU (onnxruntime, ${THREADS} threads)` : 'the CPU (WebAssembly)';
 
 export class LocalEngine {
-  private worker: Worker | undefined;
+  private child: ChildProcess | undefined;
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: SynthResult) => void; reject: (e: Error) => void }>();
   private chain: Promise<unknown> = Promise.resolve();
@@ -161,12 +167,13 @@ export class LocalEngine {
       text: req.text,
       threads: THREADS,
     };
-    const run = this.opts.run ?? ((j: SynthJob) => this.runInWorker(j));
+    const run = this.opts.run ?? ((j: SynthJob) => this.runInChild(j));
     let out: SynthResult;
     try {
       out = await run(job);
     } catch (e) {
       if (!(e instanceof NeedWasm)) throw e;
+      this.once('warn', `local voices: the native engine did not load (${e.message}); using WebAssembly`);
       this.wasmNeeded = true;
       out = await run({ ...job, sherpaDir: await sherpa() });
     }
@@ -180,8 +187,8 @@ export class LocalEngine {
     return { data, mime: 'audio/wav', duration: wavDuration(data) ?? out.samples.length / out.sampleRate };
   }
 
-  private runInWorker(job: SynthJob): Promise<SynthResult> {
-    const w = this.ensureWorker();
+  private runInChild(job: SynthJob): Promise<SynthResult> {
+    const c = this.ensureChild();
     clearTimeout(this.idle);
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -200,16 +207,25 @@ export class LocalEngine {
           reject(e);
         },
       });
-      w.postMessage({ id, job });
+      c.send({ id, job }, (e) => {
+        if (e) this.pending.get(id)?.reject(new TtsError(`local voice engine unreachable: ${e.message}`));
+      });
     }).finally(() => {
       if (this.pending.size === 0) this.idle = setTimeout(() => this.dispose(), IDLE_MS);
     }) as Promise<SynthResult>;
   }
 
-  private ensureWorker(): Worker {
-    if (this.worker) return this.worker;
-    const w = new Worker(this.opts.workerUrl);
-    w.on('message', (m: { id: number; ok: boolean; error?: string; needWasm?: boolean } & Partial<SynthResult>) => {
+  private ensureChild(): ChildProcess {
+    if (this.child) return this.child;
+    const c = fork(fileURLToPath(this.opts.entryUrl), [], {
+      serialization: 'advanced',
+      // Not the server's flags (a dev loader, --inspect ports).
+      execArgv: [],
+      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      // Under Electron, execPath is Electron itself: make it act as Node.
+      env: process.versions.electron ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' } : process.env,
+    });
+    c.on('message', (m: { id: number; ok: boolean; error?: string; needWasm?: boolean } & Partial<SynthResult>) => {
       const p = this.pending.get(m.id);
       if (!p) return;
       this.pending.delete(m.id);
@@ -217,20 +233,22 @@ export class LocalEngine {
       else if (m.needWasm) p.reject(new NeedWasm(m.error ?? 'no native engine'));
       else p.reject(new TtsError(m.error ?? 'local voice failed'));
     });
-    w.on('error', (e) => {
-      this.opts.log.warn('local voice worker failed:', e);
-      this.failAll(new TtsError(`local voice failed: ${e.message}`));
-      this.worker = undefined;
+    c.on('error', (e) => {
+      if (this.child !== c) return;
+      this.opts.log.warn('local voice engine could not start:', e);
+      this.child = undefined;
+      this.failAll(new TtsError(`local voice engine failed: ${e.message}`));
     });
-    w.on('exit', () => {
-      // Only an unexpected exit fails what waits: after restart() the
-      // pending jobs may already belong to the next worker.
-      if (this.worker !== w) return;
-      this.worker = undefined;
-      this.failAll(new TtsError('local voice stopped'));
+    c.on('exit', (code, signal) => {
+      // Expected after restart() (which already failed what waited).
+      if (this.child !== c) return;
+      this.child = undefined;
+      const how = signal ? `signal ${signal}` : `code ${code}`;
+      this.opts.log.warn(`local voice engine stopped unexpectedly (${how}); it restarts with the next message`);
+      this.failAll(new TtsError(`local voice engine crashed (${how})`));
     });
-    this.worker = w;
-    return w;
+    this.child = c;
+    return c;
   }
 
   private failAll(e: Error): void {
@@ -238,16 +256,17 @@ export class LocalEngine {
     this.pending.clear();
   }
 
-  /** Retire the worker: it finishes what it runs and exits by itself
-   *  (terminate() during an onnxruntime call aborts the process). The next
-   *  job starts a new one. */
+  /** Stop the child (SIGTERM, then SIGKILL after a grace period) and fail
+   *  what waits; the next job starts a new one. */
   private restart(): void {
-    const w = this.worker;
-    this.worker = undefined;
+    const c = this.child;
+    this.child = undefined;
     this.failAll(new TtsError('local voice stopped'));
-    if (!w) return;
-    w.unref();
-    w.postMessage({ exit: true });
+    if (!c || c.exitCode !== null || c.signalCode !== null) return;
+    c.kill('SIGTERM');
+    setTimeout(() => {
+      if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL');
+    }, KILL_GRACE_MS).unref();
   }
 
   dispose(): void {

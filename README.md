@@ -27,7 +27,7 @@ accounts, composite extensions).
   length.
 - **ElevenLabs** `POST /v1/text-to-speech/<voice>?output_format=pcm_24000`,
   wrapped as WAV.
-- **Local**: Piper and Kokoro voices in a worker thread, on one of two
+- **Local**: Piper and Kokoro voices in a child process of the server, on one of two
   engines ([src/backend/local/](src/backend/local/)). Nothing is bundled: on
   first use the engine, `espeak-ng` for phoneme voices (GPL-3.0, downloaded
   separately at run time) and the chosen voice are downloaded into
@@ -67,8 +67,16 @@ espeak included; Piper ≈ 0.06 of it is espeak):
 model — when the GPU libraries are found, else CPU; Piper and community
 voices on the CPU, where Piper and int8 models are faster), `gpu` (GPU for every voice), `cpu`,
 `wasm`. Each falls back down the list (GPU → CPU → wasm) when a backend does
-not load; the server log says why. The worker is never `terminate()`d while
-onnxruntime runs (that aborts the process): it is asked to exit once idle.
+not load; the server log says why.
+
+The engine runs in a child process (`child_process.fork` of
+`dist/local-engine.mjs`, IPC with `serialization: 'advanced'` so the samples
+travel as typed arrays), not a worker thread: stopping a thread while
+onnxruntime runs aborts the whole process, and native code can crash. A crash
+ends only the child — the current message fails (the queue and alerts move
+on), the log says so, and the next message starts a new child. A timeout,
+the idle timer and plugin unload stop it (SIGTERM, SIGKILL after 2 s); the
+child kills itself when the server goes away (IPC disconnect).
 
 ## Queue
 

@@ -21,7 +21,7 @@ const factory: BackendFactory = (sdk) => {
       const local = new LocalEngine({
         fetch: sdk.fetch,
         dataDir: () => c.dataDir,
-        workerUrl: new URL('./local-worker.mjs', import.meta.url),
+        entryUrl: new URL('./local-engine.mjs', import.meta.url),
         log: c.log,
         accel: () => (c.config as { accel?: unknown }).accel,
       });

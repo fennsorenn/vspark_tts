@@ -8,14 +8,14 @@ describe('accel', () => {
     expect(asAccel('cuda')).toBe('auto');
   });
 
-  it('orders backends per mode, engine and GPU state', () => {
-    expect(backendOrder('auto', 'kokoro', 'ready')).toEqual(['gpu', 'cpu', 'wasm']);
-    expect(backendOrder('auto', 'piper', 'ready')).toEqual(['cpu', 'wasm']);
-    expect(backendOrder('auto', 'kokoro', 'missing')).toEqual(['cpu', 'wasm']);
-    expect(backendOrder('gpu', 'piper', 'missing')).toEqual(['gpu', 'cpu', 'wasm']);
-    expect(backendOrder('gpu', 'kokoro', 'none')).toEqual(['cpu', 'wasm']);
-    expect(backendOrder('cpu', 'kokoro', 'ready')).toEqual(['cpu', 'wasm']);
-    expect(backendOrder('wasm', 'kokoro', 'ready')).toEqual(['wasm']);
+  it('orders backends per mode, voice and GPU state', () => {
+    expect(backendOrder('auto', true, 'ready')).toEqual(['gpu', 'cpu', 'wasm']);
+    expect(backendOrder('auto', false, 'ready')).toEqual(['cpu', 'wasm']);
+    expect(backendOrder('auto', true, 'missing')).toEqual(['cpu', 'wasm']);
+    expect(backendOrder('gpu', false, 'missing')).toEqual(['gpu', 'cpu', 'wasm']);
+    expect(backendOrder('gpu', true, 'none')).toEqual(['cpu', 'wasm']);
+    expect(backendOrder('cpu', true, 'ready')).toEqual(['cpu', 'wasm']);
+    expect(backendOrder('wasm', true, 'ready')).toEqual(['wasm']);
   });
 
   it('falls back to the next backend that loads, keeping the reasons', async () => {

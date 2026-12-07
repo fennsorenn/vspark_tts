@@ -16,11 +16,12 @@ export const asAccel = (v: unknown): Accel => (ACCELS.includes(v as Accel) ? (v 
 
 /**
  * Backends to try, in order. `gpu` is offered only when the platform has a
- * GPU execution provider and (`auto`) its libraries are present. `auto`
- * keeps Piper on the CPU: measured, the small model runs slower on CUDA
- * than on a few CPU threads, while Kokoro is ~4× faster on the GPU.
+ * GPU execution provider and (`auto`) its libraries are present. `auto` uses
+ * it only for voices that gain from it (`gpuPays`: Kokoro with its fp32
+ * model). Measured: Piper runs slower on CUDA than on a few CPU threads, and
+ * so does int8 Kokoro; fp32 Kokoro is ~4× faster than the CPU.
  */
-export function backendOrder(accel: Accel, engine: 'piper' | 'kokoro', gpu: 'ready' | 'missing' | 'none'): Backend[] {
+export function backendOrder(accel: Accel, gpuPays: boolean, gpu: 'ready' | 'missing' | 'none'): Backend[] {
   switch (accel) {
     case 'wasm':
       return ['wasm'];
@@ -29,7 +30,7 @@ export function backendOrder(accel: Accel, engine: 'piper' | 'kokoro', gpu: 'rea
     case 'gpu':
       return gpu === 'none' ? ['cpu', 'wasm'] : ['gpu', 'cpu', 'wasm'];
     default:
-      return gpu === 'ready' && engine === 'kokoro' ? ['gpu', 'cpu', 'wasm'] : ['cpu', 'wasm'];
+      return gpu === 'ready' && gpuPays ? ['gpu', 'cpu', 'wasm'] : ['cpu', 'wasm'];
   }
 }
 

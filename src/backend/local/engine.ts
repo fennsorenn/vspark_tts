@@ -116,7 +116,7 @@ export class LocalEngine {
     const fetch = this.opts.fetch;
     const accel = asAccel(this.opts.accel?.());
     const voice = await resolveVoice(fetch, dataDir, voiceId, this.progress);
-    let order = backendOrder(accel, voice.engine, this.gpuState(accel).state);
+    let order = backendOrder(accel, !!voice.gpu, this.gpuState(accel).state);
     if (this.nativeFailed) order = order.filter((b) => b === 'wasm');
     const espeakDir = voice.espeak ? await ensurePackage(fetch, dataDir, ENGINE_PACKAGES.espeak, this.progress) : undefined;
 

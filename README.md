@@ -63,8 +63,9 @@ espeak included; Piper ≈ 0.06 of it is espeak):
 | Native GPU, CUDA (fp32 Kokoro) | 0.10 | 0.06 | 0.11 |
 
 `accel` (`config.json` → `plugins.config.tts.accel`, [accel.ts](src/backend/local/accel.ts)):
-`auto` (default: GPU for Kokoro when its libraries are found, else CPU;
-Piper on the CPU, where it is faster), `gpu` (GPU for every voice), `cpu`,
+`auto` (default: GPU for catalog Kokoro voices — the ones with an fp32
+model — when the GPU libraries are found, else CPU; Piper and community
+voices on the CPU, where Piper and int8 models are faster), `gpu` (GPU for every voice), `cpu`,
 `wasm`. Each falls back down the list (GPU → CPU → wasm) when a backend does
 not load; the server log says why. The worker is never `terminate()`d while
 onnxruntime runs (that aborts the process): it is asked to exit once idle.

@@ -42,7 +42,7 @@ Voices run on the graphics card when one is usable, else on the CPU. Set
 `maxQueue` and `maxChars`) to choose:
 
 - `auto` (default) — Kokoro on the graphics card if it works, otherwise the
-  CPU. Piper always uses the CPU: it is faster there.
+  CPU. Piper and community voices use the CPU: they are faster there.
 - `gpu` — the graphics card for every voice (falls back to the CPU).
 - `cpu` — never the graphics card.
 - `wasm` — the slower, older engine (WebAssembly, one CPU core). Also used

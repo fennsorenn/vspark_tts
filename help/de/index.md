@@ -46,7 +46,8 @@ CPU. Mit `accel` in der `config.json` von vspark unter `plugins.config.tts` (neb
 `maxQueue` und `maxChars`) wählst du:
 
 - `auto` (Standard) – Kokoro auf der Grafikkarte, wenn sie funktioniert,
-  sonst auf der CPU. Piper nutzt immer die CPU: Dort ist es schneller.
+  sonst auf der CPU. Piper und Community-Stimmen nutzen die CPU: Dort sind
+  sie schneller.
 - `gpu` – die Grafikkarte für alle Stimmen (mit der CPU als Ausweichlösung).
 - `cpu` – nie die Grafikkarte.
 - `wasm` – die langsamere, ältere Engine (WebAssembly, ein CPU-Kern). Sie

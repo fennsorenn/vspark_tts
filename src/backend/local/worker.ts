@@ -10,12 +10,15 @@
  * nothing native loaded and the job carried no sherpa-onnx folder yet.
  * The process exits when the server goes away (IPC disconnect).
  */
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pickBackend, type Backend } from './accel.js';
 import { NativeVoice, loadOrt, type NativeBackend, type Ort } from './native.js';
-import { misakiIpa, phonemeSentences, piperPhonemes } from './phonemes.js';
+import { Lexicon, lookupWord } from './lexicon.js';
+import { misakiIpa, phonemeSentences, piperPhonemes, type Lookup } from './phonemes.js';
 
 export interface SynthJob {
   /** Engines to try, in order (see accel.ts). */
@@ -35,6 +38,8 @@ export interface SynthJob {
   espeak?: string;
   /** `misaki`: espeak's IPA in Kokoro's notation (phonemes.ts). */
   phonemes?: 'misaki';
+  /** Pronunciation lexicon (`.tsv.gz`) for the espeak language. */
+  pronunciations?: string;
   sid: number;
   speed: number;
   text: string;
@@ -109,6 +114,19 @@ async function phonemize(dir: string, lang: string, sentence: string, misaki = f
   });
   const ipa = es.FS.readFile('out', { encoding: 'utf8' });
   return misaki ? misakiIpa(ipa) : ipa;
+}
+
+let lexicon: { path: string; lex: Lexicon } | undefined;
+
+/** The job's lexicon as a lookup in the notation espeak gives this voice:
+ *  entries are written with ties (`^`), as `--tie=^` writes them. */
+function lexiconLookup(path: string, misaki: boolean): Lookup {
+  if (lexicon?.path !== path) lexicon = { path, lex: Lexicon.parse(gunzipSync(readFileSync(path))) };
+  const lex = lexicon.lex;
+  return (token) => {
+    const p = lookupWord(token, (w) => lex.get(w));
+    return p === undefined ? undefined : misaki ? misakiIpa(p) : p.replace(/\^/g, '');
+  };
 }
 
 type Loaded =
@@ -188,7 +206,8 @@ export async function synthesize(job: SynthJob, notes: string[] = []): Promise<S
     const dir = job.espeakDir;
     const lang = job.espeak;
     const misaki = job.phonemes === 'misaki';
-    phonemes = await phonemeSentences(job.text, (s) => phonemize(dir, lang, s, misaki));
+    const lookup = job.pronunciations ? lexiconLookup(job.pronunciations, misaki) : undefined;
+    phonemes = await phonemeSentences(job.text, (s) => phonemize(dir, lang, s, misaki), lookup);
     if (job.engine === 'piper') phonemes = phonemes.map(piperPhonemes);
   }
   if (l.backend === 'wasm') {

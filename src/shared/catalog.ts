@@ -40,6 +40,35 @@ export const ENGINE_PACKAGES: Record<'sherpa' | 'espeak', EnginePackage> = {
   },
 };
 
+/** A pronunciation lexicon for an espeak language (built by src/lexicon,
+ *  published apart from the plugin: it is CC BY-SA, see dev-notes/modules/lexicon.md). */
+export interface PronunciationLexicon {
+  /** espeak voices it is for. */
+  espeak: readonly string[];
+  version: string;
+  url: string;
+  sha256: string;
+  /** Download size in bytes. */
+  size: number;
+  license: string;
+}
+
+/** German words from Wiktionary (via OLaPh) in espeak's notation: loanwords,
+ *  compounds and stress espeak's rules get wrong. */
+export const LEXICONS: readonly PronunciationLexicon[] = [
+  {
+    espeak: ['de'],
+    version: 'de-1',
+    url: 'https://github.com/fennsorenn/vspark_tts_lexicon/releases/download/de-1/de.tsv.gz',
+    sha256: '0ec1db3b83ada0abedb76f7f16655b5b212ea50dc5ff782edef25539345126c3',
+    size: 3_027_545,
+    license: 'CC-BY-SA-4.0',
+  },
+];
+
+export const lexiconFor = (espeak: string | undefined): PronunciationLexicon | undefined =>
+  espeak ? LEXICONS.find((l) => l.espeak.includes(espeak)) : undefined;
+
 /**
  * The native engine: onnxruntime-node (CPU everywhere; DirectML is in the
  * package on Windows). Only this platform's `bin/` folder is unpacked (the

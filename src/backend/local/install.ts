@@ -6,6 +6,7 @@
  *                                 + the CUDA provider on Linux x64)
  *   models/<model id>/            catalog voices (hash-pinned)
  *   models/community/<owner>__<repo>/   community voices (not pinned)
+ *   lexicons/<version>.tsv.gz      pronunciation lexicons (hash-pinned)
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,6 +18,7 @@ import {
   modelDef,
   parseCommunityVoice,
   type EnginePackage,
+  type PronunciationLexicon,
   type ModelDef,
   type ModelFile,
 } from '../../shared/catalog.js';
@@ -64,6 +66,18 @@ export async function ensurePackage(
   writeFileSync(join(dir, '.complete'), pkg.version);
   rmSync(tgzPath, { force: true });
   return dir;
+}
+
+/** A pronunciation lexicon's file (gzipped; the engine unzips it). */
+export async function ensureLexicon(
+  fetch: Fetch,
+  dataDir: string,
+  lex: PronunciationLexicon,
+  progress?: InstallProgress
+): Promise<string> {
+  const path = join(dataDir, 'lexicons', `${lex.version}.tsv.gz`);
+  await download(fetch, lex.url, path, { sha256: lex.sha256 }, (r, t) => progress?.(`lexicon ${lex.version}`, r, t || lex.size));
+  return path;
 }
 
 export async function ensureModel(

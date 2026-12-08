@@ -12,6 +12,8 @@ export interface SynthRequest {
   voice: string;
   /** 0.25..3, 1 = normal. */
   speed: number;
+  /** Local voices: use the pronunciation lexicon (default on). */
+  pronunciations?: boolean;
   signal?: AbortSignal;
 }
 

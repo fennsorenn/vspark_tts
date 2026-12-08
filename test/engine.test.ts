@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ENGINE_PACKAGES, MODELS, ORT_CUDA, ORT_PACKAGES } from '../src/shared/catalog.js';
+import { ENGINE_PACKAGES, LEXICONS, MODELS, ORT_CUDA, ORT_PACKAGES } from '../src/shared/catalog.js';
 import { LocalEngine, NeedWasm, type GpuState } from '../src/backend/local/engine.js';
 import { gpuProvider } from '../src/backend/local/native.js';
 import type { SynthJob, SynthResult } from '../src/backend/local/worker.js';
@@ -24,6 +24,7 @@ function dataDir(): string {
   touch(join(ort, 'node_modules', 'onnxruntime-common', '.complete'));
   for (const p of Object.values(ENGINE_PACKAGES)) touch(join(d, 'engine', `${p.name}-${p.version}`, '.complete'));
   for (const m of MODELS) for (const f of [...m.files, ...(m.gpuModel ? [m.gpuModel] : [])]) touch(join(d, 'models', m.id, f.name));
+  for (const l of LEXICONS) touch(join(d, 'lexicons', `${l.version}.tsv.gz`));
   return d;
 }
 
@@ -43,7 +44,7 @@ function setup(accel: string, gpu: GpuState, run: (job: SynthJob, n: number) => 
       return run(job, jobs.length);
     },
   });
-  return { engine, logs, jobs };
+  return { engine, logs, jobs, dir: d };
 }
 
 const ok = (backend: SynthResult['backend'], notes: string[] = []) => async (): Promise<SynthResult> => ({
@@ -63,6 +64,7 @@ describe('local engine: choosing the backend', () => {
     expect(jobs[0]!.ortDir).toMatch(/onnxruntime-node-1\.31\.1$/);
     expect(jobs[0]!.sherpaDir).toBeUndefined();
     expect(jobs[0]!.espeak).toBe('de');
+    expect(jobs[0]!.pronunciations).toMatch(/lexicons[/\\]de-1\.tsv\.gz$/);
     expect(logs).toEqual([expect.stringMatching(/^info local voices run on the CPU \(onnxruntime/)]);
   });
 
@@ -117,6 +119,26 @@ describe('local engine: choosing the backend', () => {
     expect(jobs[0]!.backends).toEqual(['cpu', 'wasm']);
     expect(logs.filter((l) => l.includes('libcudnn.so.9'))).toHaveLength(1);
     expect(logs.filter((l) => l.startsWith('info'))).toHaveLength(1);
+  });
+});
+
+describe('local engine: the pronunciation lexicon', () => {
+  it('is passed for voices of its language, not for others, and not when switched off', async () => {
+    const { engine, jobs } = setup('cpu', { state: 'ready' }, ok('cpu'));
+    await engine.synth('piper-en_US-lessac-medium', req);
+    await engine.synth('piper-de_DE-thorsten-medium', { ...req, pronunciations: false });
+    expect(jobs.map((j) => j.pronunciations)).toEqual([undefined, undefined]);
+  });
+
+  it('missing and not downloadable: speaks without it and says so once', async () => {
+    const { engine, jobs, logs, dir } = setup('cpu', { state: 'ready' }, ok('cpu'));
+    rmSync(join(dir, 'lexicons'), { recursive: true });
+    await engine.synth('piper-de_DE-thorsten-medium', req);
+    await engine.synth('piper-de_DE-thorsten-medium', req);
+    expect(jobs.map((j) => j.pronunciations)).toEqual([undefined, undefined]);
+    expect(logs.filter((l) => l.includes('lexicon'))).toEqual([
+      'warn local voices: the pronunciation lexicon could not be downloaded (no network in tests); speaking without it',
+    ]);
   });
 });
 

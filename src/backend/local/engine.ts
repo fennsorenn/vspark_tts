@@ -13,12 +13,12 @@
 import { availableParallelism } from 'node:os';
 import { fork, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ENGINE_PACKAGES, ORT_CUDA } from '../../shared/catalog.js';
+import { ENGINE_PACKAGES, ORT_CUDA, lexiconFor } from '../../shared/catalog.js';
 import type { Fetch, SpeechAudio, SynthRequest } from '../providers/types.js';
 import { TtsError } from '../providers/types.js';
 import { floatToWav, wavDuration } from '../wav.js';
 import { asAccel, backendOrder, missingLibs, type Accel, type Backend } from './accel.js';
-import { ensureCudaProvider, ensureGpuModel, ensureOrt, ensurePackage, resolveVoice, type InstallProgress } from './install.js';
+import { ensureCudaProvider, ensureGpuModel, ensureLexicon, ensureOrt, ensurePackage, resolveVoice, type InstallProgress } from './install.js';
 import { gpuProvider } from './native.js';
 import type { SynthJob, SynthResult } from './worker.js';
 
@@ -134,6 +134,15 @@ export class LocalEngine {
         );
     }
     const espeakDir = voice.espeak ? await ensurePackage(fetch, dataDir, ENGINE_PACKAGES.espeak, this.progress) : undefined;
+    const lex = req.pronunciations === false ? undefined : lexiconFor(voice.espeak);
+    let pronunciations: string | undefined;
+    if (lex) {
+      try {
+        pronunciations = await ensureLexicon(fetch, dataDir, lex, this.progress);
+      } catch (e) {
+        this.once('warn', `local voices: the pronunciation lexicon could not be downloaded (${(e as Error).message}); speaking without it`);
+      }
+    }
 
     let ortDir: string | undefined;
     if (order[0] !== 'wasm') {
@@ -173,6 +182,7 @@ export class LocalEngine {
       ...(voice.lexicon ? { lexicon: voice.lexicon } : {}),
       ...(voice.espeak ? { espeak: voice.espeak } : {}),
       ...(voice.phonemes ? { phonemes: voice.phonemes } : {}),
+      ...(pronunciations ? { pronunciations } : {}),
       sid: voice.sid,
       speed: req.speed,
       text: req.text,

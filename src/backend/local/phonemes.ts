@@ -47,7 +47,60 @@ export function piperPhonemes(phonemes: string): string {
   return phonemes.normalize('NFD');
 }
 
-export async function phonemeSentences(text: string, espeak: (sentence: string) => Promise<string>): Promise<string[]> {
+/** A word's lexicon entry in the voice's notation, if it has one. */
+export type Lookup = (token: string) => string | undefined;
+
+/** A lexicon entry at the stress espeak gives the word in its clause:
+ *  stressed as is, secondary stress demoted; unstressed (a weak form, as in
+ *  a function word) → none, espeak's own form stays. */
+export function atStress(entry: string, espeakWord: string): string | undefined {
+  if (espeakWord.includes('ˈ')) return entry;
+  if (espeakWord.includes('ˌ')) return entry.replace(/ˌ/g, '').replace('ˈ', 'ˌ');
+  return undefined;
+}
+
+/**
+ * One clause's phonemes, words in the lexicon taken from it. espeak still
+ * reads the whole clause: when its words line up with the text's, each
+ * listed word is swapped in at the stress espeak gave it. When they do not
+ * (numbers, abbreviations: one written word, several spoken), the clause is
+ * read in pieces between the listed words instead.
+ */
+export async function clausePhonemes(
+  clause: string,
+  espeak: (text: string) => Promise<string>,
+  lookup?: Lookup
+): Promise<string> {
+  const tokens = clause.split(/\s+/).filter(Boolean);
+  const hits = lookup ? tokens.map((t) => lookup(t)) : [];
+  if (!hits.some(Boolean)) return cleanIpa(await espeak(clause));
+  const words = cleanIpa(await espeak(clause)).split(' ');
+  if (words.length === tokens.length) return words.map((w, i) => (hits[i] ? atStress(hits[i]!, w) ?? w : w)).join(' ');
+  const out: string[] = [];
+  let run: string[] = [];
+  const flush = async () => {
+    if (!run.length) return;
+    const ipa = cleanIpa(await espeak(run.join(' ')));
+    if (ipa) out.push(ipa);
+    run = [];
+  };
+  for (const [i, t] of tokens.entries()) {
+    if (!hits[i]) {
+      run.push(t);
+      continue;
+    }
+    await flush();
+    out.push(hits[i]!);
+  }
+  await flush();
+  return out.join(' ');
+}
+
+export async function phonemeSentences(
+  text: string,
+  espeak: (sentence: string) => Promise<string>,
+  lookup?: Lookup
+): Promise<string[]> {
   const out: string[] = [];
   for (const s of sentences(text)) {
     // Clauses too: espeak drops commas, the models pause on them.
@@ -55,7 +108,7 @@ export async function phonemeSentences(text: string, espeak: (sentence: string) 
     for (const m of s.matchAll(/([^,;:]+)([,;:]?)/g)) {
       const clause = m[1]!.replace(/[.!?…]+$/, '').trim();
       if (!/[\p{L}\p{N}]/u.test(clause)) continue;
-      const ipa = cleanIpa(await espeak(clause));
+      const ipa = await clausePhonemes(clause, espeak, lookup);
       if (ipa) parts.push(`${ipa}${m[2] ?? ''}`);
     }
     const ipa = parts.join(' ').replace(/[,;:]$/, '');

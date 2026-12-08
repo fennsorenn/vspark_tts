@@ -122,8 +122,12 @@ de-1 as built on 2026-12-08: 450,090 entries plus 11,934 tombstones,
 
 ## Known limitations
 
-- **Homographs**: one entry per spelling. Graphen (graphene vs. plural of
-  Graph), Weg/weg (capitalized fallback) and Sub get whatever the entry says.
+- **Homographs**: one entry per spelling, whatever the sentence means.
+  Graphen (graphene vs. plural of Graph), Montage, Hochzeit, Band and Sub get
+  whatever the entry (or espeak) says. In a test of 10 such words in both
+  meanings, 10 of 20 sentences fit. **Decided (user, 2026-12-08):** accepted
+  as good enough for a lightweight solution; no hand-written overrides or
+  context-based choice.
 - **Secondary stress**: about 107k entries differ from espeak only in where
   the secondary stress falls (Wiktionary often has none). They are kept;
   whether to leave them to espeak is open.
@@ -131,7 +135,9 @@ de-1 as built on 2026-12-08: 450,090 entries plus 11,934 tombstones,
   consonant: Turm, durch), a phoneme it has no IPA for. `fixEspeakIpa`
   (phonemes.ts) writes it as `ʊɾ`, for German voices only, in the worker and
   in the build's comparison. Checked on 300 affected words: every `??` was
-  `UR`.
+  `UR`. Piper's Thorsten says `??` right as well: it was trained on espeak's
+  output, `??` included (heard by the user, 2026-12-08). The fix is for
+  voices that were not, such as Kokoro's Anna, and is harmless for Thorsten.
 - **Review**: the curated list comes from reading the changes the lexicon
   makes to vspark's German help text (about 25k words, about 10% changed).
   Other text will surface other bad source entries. Add them to

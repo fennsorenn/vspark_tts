@@ -31,6 +31,7 @@ const REPLACE: [string, string][] = [
   // English "o" (Follower, Download): German speakers say oː, and espeak's
   // German has no oʊ.
   ['oʊ̯', 'oː'],
+  ['ɔʊ̯', 'oː'],
   ['oʊ', 'oː'],
   ['əʊ̯', 'oː'],
   ['i̯', 'j'],
@@ -72,8 +73,11 @@ const DROP = /[.ʔ?‿̥̝̞̪̯̩̃̍͡ˑ]/g;
 export function wiktionaryToEspeak(word: string, ipa: string): string | null {
   let p = ipa.trim().replace(/^\[|^\/|\/$|\]$/g, '').split('/')[0]!.trim();
   if (!p || /\s/.test(p)) return null;
-  // Syllabic nasals after a plosive keep their place (Abend ˈaːbm̩t → ɑːbənt).
-  p = p.replace(/m̩/g, 'əm').replace(/([bp])əm/g, '$1ən').replace(/([ɡgk])ŋ̍/g, '$1ən');
+  // A schwa written before a syllabic consonant too (Winkel ˈvɪŋkəl̩).
+  p = p.replace(/ə([lmnŋ])[̩̍]/g, 'ə$1');
+  // Syllabic m / ŋ are "-en" said after a labial / velar (Abend ˈaːbm̩t,
+  // laufen ˈlaʊ̯fm̩, Wagen ˈvaːɡŋ̍): espeak writes ən. Not a final "-em".
+  p = p.replace(/m̩(?=$)/, /em$/i.test(word) ? 'əm' : 'ən').replace(/m̩/g, 'ən').replace(/([ɡgk])ŋ̍/g, '$1ən');
   for (const [a, b] of REPLACE) p = p.split(a).join(b);
   p = p.replace(DROP, '');
   // espeak's German writes unstressed tense vowels long too (Hotel hoˈtɛl →
@@ -84,6 +88,9 @@ export function wiktionaryToEspeak(word: string, ipa: string): string | null {
   p = rhotics(p);
   p = affricates(word, p);
   p = standardIg(word, p);
+  // espeak never doubles a consonant (Grafikkarte ˈɡʁaːfɪkˌkaʁtə).
+  // Not before a tie: fest + zu keeps both t (fɛstt^suː).
+  p = p.replace(/([bdfhjklmnprstvxzçŋʃʒɡ])([ˈˌ]?)\1(?!\^)/g, '$2$1');
   p = moveStress(p);
   if (!/ˈ/.test(p)) p = p.includes('ˌ') ? p.replace('ˌ', 'ˈ') : p.replace(/[aeiouyøœɛɪʊɔəɜæɑʌɒ]/, 'ˈ$&');
   if (/[^a-zçðŋøœɐɑɒɔəɛɜɡɣɪɲʃʊʋʌʎʏʒʝθχβæɾɹʁʀˈˌː^]/.test(p)) return null;
@@ -128,14 +135,17 @@ function affricates(word: string, p: string): string {
   return p.replace(/^([ˈˌ]?)pf/, '$1p^f');
 }
 
-/** Word-final `-ig` (also `-igs`, `-igt`, `-igst`): Wiktionary often has
- *  the southern `-ɪk`, espeak and the voices the standard `-ɪç`. */
+/** Word-final `-ig` (also `-igs`, `-igt`, `-igst`) and `-igkeit`:
+ *  Wiktionary often has the southern `-ɪk`, espeak and the voices the
+ *  standard `-ɪç`. */
 function standardIg(word: string, p: string): string {
+  if (/igkeit/i.test(word)) p = p.replace(/(?<!\^)ɪk([ˈˌ]?)k/, 'ɪç$1k');
   const m = /ig(s|t|st)?$/i.exec(word);
   if (!m) return p;
   const tail = m[1] ?? '';
   const k = `ɪk${tail}`;
-  return p.endsWith(k) ? `${p.slice(0, -k.length)}ɪç${tail}` : p;
+  // Not the ɪ of a diphthong (zeigt t͡saɪ̯kt).
+  return p.endsWith(k) && p.charAt(p.length - k.length - 1) !== '^' ? `${p.slice(0, -k.length)}ɪç${tail}` : p;
 }
 
 /** Wiktionary marks stress at the syllable's start, espeak right before its

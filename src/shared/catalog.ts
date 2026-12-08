@@ -60,8 +60,8 @@ export const LEXICONS: readonly PronunciationLexicon[] = [
     espeak: ['de'],
     version: 'de-1',
     url: 'https://github.com/fennsorenn/vspark_tts_lexicon/releases/download/de-1/de.tsv.gz',
-    sha256: '0ec1db3b83ada0abedb76f7f16655b5b212ea50dc5ff782edef25539345126c3',
-    size: 3_027_545,
+    sha256: '5f38daa4fec5cfc0dccb07834f91bdec9508a7fc6310644ca7c7028fd024ebfa',
+    size: 3_079_500,
     license: 'CC-BY-SA-4.0',
   },
 ];

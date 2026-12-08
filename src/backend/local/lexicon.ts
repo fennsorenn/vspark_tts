@@ -1,7 +1,8 @@
 /**
  * The pronunciation lexicon (built by src/lexicon, downloaded by install.ts):
- * `word<TAB>phonemes` lines sorted by the words' UTF-8 bytes, kept as one
- * buffer and searched by binary search — about 15 MB in memory instead of a
+ * `word<TAB>phonemes` lines sorted by the words' UTF-8 bytes (phonemes empty:
+ * leave the word to espeak), kept as one
+ * buffer and searched by binary search — about 17 MB in memory instead of a
  * map of half a million strings.
  */
 
@@ -63,19 +64,20 @@ const WORD = /^\p{L}+(?:['’-]\p{L}+)*$/u;
 
 /**
  * A word as written in text → its entry: as written, then lowercase, then
- * capitalized (sentence starts; nouns typed in lowercase in chat).
- * Surrounding punctuation is ignored. Words in capitals are left to espeak
- * (it spells abbreviations).
+ * capitalized (sentence starts; nouns typed in lowercase in chat). An empty
+ * entry ends the search: that spelling is left to espeak. Surrounding
+ * punctuation is ignored. Words in capitals and single letters are left to
+ * espeak (it spells them).
  */
 export function lookupWord(token: string, get: (word: string) => string | undefined): string | undefined {
   const w = token.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
-  if (!w || !WORD.test(w)) return undefined;
+  if (!w || !WORD.test(w) || Array.from(w).length < 2) return undefined;
   if (w.length > 1 && w === w.toUpperCase()) return undefined;
   const lower = w.toLowerCase();
   const cap = lower.charAt(0).toUpperCase() + lower.slice(1);
   for (const v of new Set([w, lower, cap])) {
     const p = get(v);
-    if (p) return p;
+    if (p !== undefined) return p || undefined;
   }
   return undefined;
 }

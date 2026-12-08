@@ -59,12 +59,21 @@ export function atStress(entry: string, espeakWord: string): string | undefined 
   return undefined;
 }
 
+/** A token espeak reads as exactly one word: letters (inner `-` / `'`),
+ *  maybe in quotes or brackets; not in capitals (spelled), no digits. */
+const PLAIN = /^[^\p{L}\p{N}]*(\p{L}+(?:['’-]\p{L}+)*)[^\p{L}\p{N}]*$/u;
+const plainWord = (t: string) => {
+  const w = PLAIN.exec(t)?.[1];
+  return !!w && (w.length < 2 || w !== w.toUpperCase());
+};
+
 /**
  * One clause's phonemes, words in the lexicon taken from it. espeak still
- * reads the whole clause: when its words line up with the text's, each
- * listed word is swapped in at the stress espeak gave it. When they do not
- * (numbers, abbreviations: one written word, several spoken), the clause is
- * read in pieces between the listed words instead.
+ * reads the whole clause: when every token is a plain word and espeak's
+ * words line up with them, each listed word is swapped in at the stress
+ * espeak gave it. Otherwise (numbers, abbreviations, a lone dash: a token
+ * espeak reads as several words or none) the clause is read in pieces
+ * between the listed words instead.
  */
 export async function clausePhonemes(
   clause: string,
@@ -75,7 +84,7 @@ export async function clausePhonemes(
   const hits = lookup ? tokens.map((t) => lookup(t)) : [];
   if (!hits.some(Boolean)) return cleanIpa(await espeak(clause));
   const words = cleanIpa(await espeak(clause)).split(' ');
-  if (words.length === tokens.length) return words.map((w, i) => (hits[i] ? atStress(hits[i]!, w) ?? w : w)).join(' ');
+  if (words.length === tokens.length && tokens.every(plainWord)) return words.map((w, i) => (hits[i] ? atStress(hits[i]!, w) ?? w : w)).join(' ');
   const out: string[] = [];
   let run: string[] = [];
   const flush = async () => {

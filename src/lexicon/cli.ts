@@ -17,7 +17,8 @@ import { gzipSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
 import { ENGINE_PACKAGES } from '../shared/catalog.js';
 import { download, extractTgz } from '../backend/local/download.js';
-import { espeakListedWords, keepDiffering, selectEntries, serialize } from './build.js';
+import { espeakListedWords, keepDiffering, lookupVariants, pronominalAdverbs, selectEntries, serialize, tombstones } from './build.js';
+import { LEFT_TO_ESPEAK } from './corrections.js';
 import { LEXICON_SOURCES } from './sources.js';
 
 type EspeakFactory = (opts: { arguments: string[] }) => Promise<{
@@ -71,6 +72,8 @@ async function main(): Promise<void> {
   const deTxt = unzipSync(wheel, { filter: (f) => f.name === olaph.entry })[olaph.entry];
   if (!deTxt) throw new Error(`${olaph.entry} is not in ${olaph.file}`);
   const listed = espeakListedWords((await cached(cache, 'de_list', deList.url, deList.sha256)).toString('utf8'));
+  for (const w of pronominalAdverbs()) listed.add(w);
+  for (const w of Object.keys(LEFT_TO_ESPEAK)) listed.add(w.toLowerCase());
 
   const pkg = ENGINE_PACKAGES.espeak;
   const espeakDir = join(cache, `${pkg.name}-${pkg.version}`);
@@ -102,14 +105,18 @@ async function main(): Promise<void> {
   console.log(`espeak done in ${Math.round((Date.now() - t0) / 1000)} s`);
 
   const kept = keepDiffering(entries, own);
-  const tsv = Buffer.from(serialize(kept), 'utf8');
+  const keptWords = new Set(kept.map((e) => e.word));
+  const left = [...entries.filter((e) => !keptWords.has(e.word)).map((e) => e.word), ...[...listed].flatMap(lookupVariants)];
+  const stones = tombstones(kept, left);
+  const tsv = Buffer.from(serialize([...kept, ...stones]), 'utf8');
   const gz = gzipSync(tsv, { level: 9 });
   const sha256 = createHash('sha256').update(gz).digest('hex');
   writeFileSync(join(out, 'de.tsv.gz'), gz);
   const manifest = {
     language: 'de',
-    format: 'word<TAB>phonemes per line, sorted by UTF-8 bytes; espeak-ng IPA (de), ties as ^',
+    format: 'word<TAB>phonemes per line, sorted by UTF-8 bytes; espeak-ng IPA (de), ties as ^; empty phonemes: leave the word to espeak',
     entries: kept.length,
+    leftToEspeak: stones.length,
     sameAsEspeak: entries.length - kept.length,
     ...stats,
     bytes: { tsv: tsv.length, gz: gz.length },

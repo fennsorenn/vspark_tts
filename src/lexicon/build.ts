@@ -5,7 +5,9 @@
  * own hand-written German list covers. Build-time only (scripts/lexicon.mjs).
  *
  * Output: one `word<TAB>phonemes` line per word, sorted by the words' UTF-8
- * bytes (the plugin looks words up by binary search, dictionary.ts).
+ * bytes (the plugin looks words up by binary search, lexicon.ts). Empty
+ * phonemes: the word is left to espeak — it stops the lookup from falling
+ * through to another spelling (see `tombstones`).
  */
 import { wiktionaryToEspeak } from './convert.js';
 
@@ -19,7 +21,8 @@ export interface SelectStats {
   lines: number;
   /** Entries in espeak's style (from OLaPh's other source, not Wiktionary). */
   espeakStyle: number;
-  /** Keys of several words, or with characters other than letters, `-`, `'`. */
+  /** Keys of several words, single letters (espeak spells them), or with
+   *  characters other than letters, `-`, `'`. */
   notAWord: number;
   /** A later entry for a word already taken. */
   duplicate: number;
@@ -52,6 +55,21 @@ export function espeakListedWords(deList: string): Set<string> {
   return out;
 }
 
+const CONSONANT_PREPOSITIONS = ['bei', 'durch', 'für', 'gegen', 'hinter', 'mit', 'nach', 'neben', 'von', 'vor', 'wider', 'zu', 'zwischen'];
+const VOWEL_PREPOSITIONS = ['an', 'auf', 'aus', 'in', 'ob', 'über', 'um', 'unter'];
+
+/** Pronominal adverbs (dabei, damit, darauf, womit, hierfür …): Wiktionary
+ *  lists their emphatic form first (ˈdaːmɪt), stressed on the first
+ *  syllable; in most sentences it is the other one, as espeak says them. */
+export function pronominalAdverbs(): string[] {
+  const out: string[] = [];
+  for (const [base, before] of [['da', 'dar'], ['wo', 'wor'], ['hier', 'hier']] as const) {
+    for (const p of CONSONANT_PREPOSITIONS) out.push(base + p);
+    for (const p of VOWEL_PREPOSITIONS) out.push(before + p);
+  }
+  return out;
+}
+
 /** The first convertible Wiktionary entry of each word in OLaPh's `de.txt`
  *  (`word<TAB>/ipa/[<TAB>pos]` lines). */
 export function selectEntries(deTxt: string, listed: Set<string>): { entries: Candidate[]; stats: SelectStats } {
@@ -66,7 +84,7 @@ export function selectEntries(deTxt: string, listed: Set<string>): { entries: Ca
       stats.espeakStyle++;
       continue;
     }
-    if (!WORD.test(word)) {
+    if (!WORD.test(word) || Array.from(word).length < 2) {
       stats.notAWord++;
       continue;
     }
@@ -105,6 +123,29 @@ export function keepDiffering(entries: Candidate[], espeak: Map<string, string>)
     const own = espeak.get(e.word);
     return own === undefined || espeakWord(own) !== e.phonemes;
   });
+}
+
+/** The spellings the plugin tries for a written word, in order
+ *  (lexicon.ts `lookupWord`): as written, lowercase, capitalized. */
+export function lookupVariants(word: string): string[] {
+  const lower = word.toLowerCase();
+  return [...new Set([word, lower, lower.charAt(0).toUpperCase() + lower.slice(1)])];
+}
+
+/**
+ * Empty entries for words left to espeak (it says them right, or they are
+ * in its own list) whose lookup would otherwise fall through to another
+ * spelling's entry: "Daten" to "daten", "aktiv" to "Aktiv" (the grammar
+ * term), "allen" to "Allen" (the name).
+ */
+export function tombstones(kept: Candidate[], leftToEspeak: Iterable<string>): Candidate[] {
+  const has = new Set(kept.map((e) => e.word));
+  const out = new Map<string, Candidate>();
+  for (const w of leftToEspeak) {
+    if (has.has(w) || out.has(w)) continue;
+    if (lookupVariants(w).slice(1).some((v) => has.has(v))) out.set(w, { word: w, phonemes: '' });
+  }
+  return [...out.values()];
 }
 
 const utf8 = new TextEncoder();

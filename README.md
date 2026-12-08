@@ -4,8 +4,9 @@ A [vspark](https://github.com/fennsorenn/vspark) plugin (id `tts`) that speaks
 text in the project's viewers — chat messages, alerts, anything a logic graph
 produces. User documentation: [help/en/index.md](help/en/index.md).
 
-Requires vspark **0.17.0** (plugin API 2, SDK 0.2.2: `ctx.media`, `api_key`
-accounts, composite extensions).
+Requires vspark **0.18.0** (plugin API 2, SDK 0.2.4: `ctx.media`, `api_key`
+accounts, composite extensions, field controls, the `records` field and step
+input `escape`).
 
 ## What it adds
 
@@ -18,6 +19,13 @@ accounts, composite extensions).
 | Presets | `tts_chat_command`, `tts_skip_command` | `!tts <text>`, `!skiptts` (mods) |
 | Alert section | `tts_alert` | composite extension on the built-in alert |
 | Accounts | `tts:openai`, `tts:elevenlabs` | `api_key` providers |
+
+Every voice can take effects (pitch, robot/vocoder, ring modulation,
+compressor, low-pass, radio, reverb), rendered in a worker thread
+(`audio-worker.mjs`). Advanced mode switches between a list of named voices
+by tags in the text (`[robot speed=1.3]`). See
+[dev-notes/modules/audio.md](dev-notes/modules/audio.md) and
+[dev-notes/modules/advanced-mode.md](dev-notes/modules/advanced-mode.md).
 
 ## Providers
 
@@ -120,4 +128,5 @@ published as a release of `vspark_tts_lexicon`, not with the plugin: it is
 CC BY-SA. After a rebuild, update `LEXICONS` in `src/shared/catalog.ts`
 (version, URL, `sha256`, size).
 
-Typings: `@vspark/plugin-sdk` `^0.2.2` from npm (vspark 0.17.0's plugin API).
+Typings: `@vspark/plugin-sdk` `^0.2.2` from npm, with the 0.2.3 / 0.2.4
+additions declared in `src/sdk-next.d.ts` until 0.2.4 is published.

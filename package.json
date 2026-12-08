@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "@types/node": "^22",
-    "@vspark/plugin-sdk": "link:../vspark-tts/packages/plugin-sdk",
+    "@vspark/plugin-sdk": "^0.2.2",
     "esbuild": "^0.25.0",
     "fflate": "^0.8.2",
     "typescript": "^5.8.3",

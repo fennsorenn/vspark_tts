@@ -110,6 +110,4 @@ pnpm dev     # watch build into dist/ — add dist/ to vspark's config.json "plu
 pnpm package # release/tts-<version>.zip + registry entry
 ```
 
-`@vspark/plugin-sdk` is linked from a local vspark checkout
-(`link:../vspark-tts/packages/plugin-sdk`) until SDK 0.2.2 is published; then
-switch it to `^0.2.2` (CI needs the published package).
+Typings: `@vspark/plugin-sdk` `^0.2.2` from npm (vspark 0.17.0's plugin API).

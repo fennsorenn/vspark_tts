@@ -15,6 +15,12 @@ describe('speak settings', () => {
     expect(speakSettings({ localVoice: 'community', communityVoice: 'https://huggingface.co/me/voice#2@de' }).localVoice).toBe('community:me/voice#2@de');
   });
 
+  it('the pronunciation dictionary is on unless switched off', () => {
+    expect(speakSettings({}).pronunciations).toBe(true);
+    expect(speakSettings({ pronunciations: 'x' }).pronunciations).toBe(true);
+    expect(speakSettings({ pronunciations: false }).pronunciations).toBe(false);
+  });
+
   it('cuts long text at a word', () => {
     expect(limitText('one two three four', 15)).toBe('one two three…');
     expect(limitText('abcdefghijkl mn', 12)).toBe('abcdefghijkl…');
@@ -39,6 +45,17 @@ describe('SpeechService', () => {
     };
     return c as never as ConstructorParameters<typeof SpeechService>[0] & { media: typeof media };
   };
+
+  it('a switched-off dictionary reaches the local engine', async () => {
+    const local = { synth: vi.fn(async () => audio), dispose: vi.fn() };
+    const s = new SpeechService(ctx(), fetch, local as never);
+    await s.synthesize('p', 'hi', speakSettings({}));
+    await s.synthesize('p', 'hi', speakSettings({ pronunciations: false }));
+    expect(local.synth.mock.calls.map((c) => (c as unknown[])[1])).toEqual([
+      expect.not.objectContaining({ pronunciations: false }),
+      expect.objectContaining({ pronunciations: false }),
+    ]);
+  });
 
   it('local voices go to the local engine; the text is limited', async () => {
     const local = { synth: vi.fn(async () => audio), dispose: vi.fn() };

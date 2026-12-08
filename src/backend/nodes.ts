@@ -22,6 +22,7 @@ export function createNodes(sdk: BackendSdk, service: () => SpeechService): Sign
     @valueIn('voice', 'String') voice!: () => unknown;
     @valueIn('localVoice', 'String') localVoice!: () => unknown;
     @valueIn('communityVoice', 'String') communityVoice!: () => unknown;
+    @valueIn('pronunciations', 'Bool') pronunciations!: () => unknown;
     @valueIn('speed', 'Float') speed!: () => unknown;
     @valueIn('volume', 'Float') volume!: () => unknown;
     @valueIn('mode', 'String') mode!: () => unknown;
@@ -41,6 +42,7 @@ export function createNodes(sdk: BackendSdk, service: () => SpeechService): Sign
           voice: this.voice(),
           localVoice: this.localVoice(),
           communityVoice: this.communityVoice(),
+          pronunciations: this.pronunciations(),
           speed: this.speed(),
           volume: this.volume(),
           mode: this.mode(),

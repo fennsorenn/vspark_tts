@@ -1,11 +1,11 @@
 /**
  * The voice settings every way of speaking shares (the node, the Action step
- * and the alert section): provider, account, voice, speed, volume, play mode
- * and channel. Field names are the speak node's input ports.
+ * and the alert section): provider, account, voice, pronunciation lexicon,
+ * speed, volume, play mode and channel. Field names are the speak node's input ports.
  */
 import type { FormField } from '@vspark/plugin-sdk';
 import { ELEVENLABS_PROVIDER, OPENAI_PROVIDER } from './ids.js';
-import { COMMUNITY_PREFIX, DEFAULT_LOCAL_VOICE, LOCAL_VOICES } from './catalog.js';
+import { COMMUNITY_PREFIX, DEFAULT_LOCAL_VOICE, LOCAL_VOICES, lexiconFor, localVoice } from './catalog.js';
 import { DEFAULT_CHANNEL, MODES, PROVIDERS, asProvider, type Mode } from './options.js';
 
 /** `localVoice` value that uses `communityVoice` instead of the catalog. */
@@ -18,6 +18,7 @@ export const VOICE_FIELDS = [
   'voice',
   'localVoice',
   'communityVoice',
+  'pronunciations',
   'speed',
   'volume',
   'mode',
@@ -33,6 +34,7 @@ export const voiceDefaults = (mode: Mode = 'queue'): VoiceSettings => ({
   voice: '',
   localVoice: DEFAULT_LOCAL_VOICE,
   communityVoice: '',
+  pronunciations: true,
   speed: 1,
   volume: 1,
   mode,
@@ -77,11 +79,26 @@ export const VOICE_FORM: FormField[] = [
     hint: 'hint.communityVoice',
     when: (r) => is('local')(r) && r('localVoice') === COMMUNITY_CHOICE,
   },
+  {
+    path: 'pronunciations',
+    control: 'toggle',
+    label: 'field.pronunciations',
+    hint: 'hint.pronunciations',
+    when: (r) => is('local')(r) && hasLexicon(r('localVoice'), r('communityVoice')),
+  },
   { path: 'speed', control: 'slider', label: 'field.speed', min: 0.5, max: 2, step: 0.05 },
   { path: 'volume', control: 'slider', label: 'field.volume', min: 0, max: 1, step: 0.05 },
   { path: 'mode', control: 'select', label: 'field.mode', hint: 'hint.mode', options: MODES },
   { path: 'channel', control: 'text', label: 'field.channel', hint: 'hint.channel' },
 ];
+
+/** Whether the local voice the settings name may use a pronunciation
+ *  lexicon: its language has one (community voices: their language is
+ *  known only once downloaded, so yes). */
+export function hasLexicon(localVoiceSetting: unknown, communityVoice: unknown): boolean {
+  const id = effectiveLocalVoice(localVoiceSetting, communityVoice);
+  return id.startsWith(COMMUNITY_PREFIX) || !!lexiconFor(localVoice(id)?.espeak);
+}
 
 /** The local voice the settings name: a catalog id, or `community:<repo…>`. */
 export function effectiveLocalVoice(localVoice: unknown, communityVoice: unknown): string {

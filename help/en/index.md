@@ -44,6 +44,25 @@ The first message with a new voice downloads it (20–160 MB) and, once, the
 speech engine (about 120 MB) into the plugin's data folder; that message is
 late, the next ones are not. Nothing is sent to the internet when speaking.
 
+### Pronunciation dictionary {#pronunciations}
+
+German voices read words the way **Wiktionary** writes their pronunciation,
+where the speech engine's own rules would get them wrong: loanwords (*Raid*,
+*Hype*, *Streamer*, *Community*), compound words (*Kirchturm*, *Altstadt*)
+and word stress (*Hotel*). The dictionary holds about 450,000 German words
+and is downloaded once (3 MB) with the first German message.
+
+It is on for every German voice. To compare, or if a word sounds worse with
+it, switch **Pronunciation dictionary** off in the voice settings.
+
+Short everyday words (*der*, *die*, *ich*, *durch* …) always come from the
+speech engine: it shortens them in a sentence the way people do. A word with
+several meanings (*Weg* / *weg*, *Sub*) gets the pronunciation of the word as
+written, in its capitalization first.
+
+The dictionary is a separate download under its own license (CC BY-SA 4.0,
+from Wiktionary contributors, via the OLaPh project), not part of the plugin.
+
 ### Graphics card and CPU {#accel}
 
 Voices run on the graphics card when one is usable, else on the CPU. Set

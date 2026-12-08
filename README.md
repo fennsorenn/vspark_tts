@@ -55,7 +55,11 @@ accounts, composite extensions).
   `nativeOnly` (never sent to wasm) and reads espeak's IPA in Kokoro's own
   notation (`phonemes: 'misaki'`: `--tie=^`, tied pairs → one symbol, as
   misaki's espeak fallback writes them). Text → phonemes through espeak-ng
-  per clause; Kokoro English uses its lexicons.
+  per clause; Kokoro English uses its lexicons. German voices also take
+  words from a pronunciation lexicon (Wiktionary via OLaPh, in espeak's
+  notation, 3 MB, CC BY-SA — downloaded from its own repository, never
+  bundled): espeak reads each clause, listed words are swapped in at the
+  stress it gives them (`src/lexicon/`, `src/backend/local/lexicon.ts`).
   Community voices: any Hugging Face repo in sherpa-onnx layout
   (`community:<owner>/<repo>[#sid][@espeak-lang]`), not pinned.
 
@@ -108,6 +112,12 @@ pnpm install
 pnpm lint && pnpm test
 pnpm dev     # watch build into dist/ — add dist/ to vspark's config.json "plugins.dev"
 pnpm package # release/tts-<version>.zip + registry entry
+pnpm lexicon # .cache/lexicon/out/de.tsv.gz: the German pronunciation lexicon
 ```
+
+The lexicon is built from pinned sources (`src/lexicon/sources.ts`) and
+published as a release of `vspark_tts_lexicon`, not with the plugin: it is
+CC BY-SA. After a rebuild, update `LEXICONS` in `src/shared/catalog.ts`
+(version, URL, `sha256`, size).
 
 Typings: `@vspark/plugin-sdk` `^0.2.2` from npm (vspark 0.17.0's plugin API).

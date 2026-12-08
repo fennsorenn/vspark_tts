@@ -34,6 +34,9 @@ export const asVolume = (v: unknown): number => {
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1;
 };
+/** The pronunciation lexicon setting: on unless switched off. */
+export const asPronunciations = (v: unknown): boolean => v !== false;
+
 export const asSpeed = (v: unknown): number => {
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) && n > 0 ? Math.min(3, Math.max(0.25, n)) : 1;

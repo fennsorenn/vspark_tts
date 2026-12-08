@@ -7,6 +7,7 @@ import { ELEVENLABS_PROVIDER, OPENAI_PROVIDER } from '../shared/ids.js';
 import {
   asChannel,
   asMode,
+  asPronunciations,
   asProvider,
   asSpeed,
   asVolume,
@@ -28,6 +29,8 @@ export interface SpeakSettings {
   account: string;
   voice: string;
   localVoice: string;
+  /** Local voices: use the pronunciation lexicon. */
+  pronunciations: boolean;
   speed: number;
   volume: number;
   mode: Mode;
@@ -44,6 +47,7 @@ export function speakSettings(raw: Record<string, unknown>, defaultMode: Mode = 
     account: provider === 'openai' ? str(raw.openaiAccount) : provider === 'elevenlabs' ? str(raw.elevenlabsAccount) : '',
     voice: str(raw.voice).trim(),
     localVoice: effectiveLocalVoice(raw.localVoice, raw.communityVoice),
+    pronunciations: asPronunciations(raw.pronunciations),
     speed: asSpeed(raw.speed),
     volume: asVolume(raw.volume ?? 1),
     mode: asMode(raw.mode, defaultMode),
@@ -102,7 +106,7 @@ export class SpeechService {
       case 'elevenlabs':
         return elevenlabsSpeak(this.fetch, this.credentials(projectId, ELEVENLABS_PROVIDER, s.account), req);
       default:
-        return this.local.synth(s.localVoice, req);
+        return this.local.synth(s.localVoice, s.pronunciations ? req : { ...req, pronunciations: false });
     }
   }
 

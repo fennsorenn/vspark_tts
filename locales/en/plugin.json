@@ -28,6 +28,7 @@
     "voice": "Voice",
     "localVoice": "Voice",
     "communityVoice": "Community voice",
+    "pronunciations": "Pronunciation dictionary",
     "speed": "Speed",
     "volume": "Volume",
     "mode": "When something is already speaking",
@@ -38,6 +39,7 @@
     "voice": "The service's voice: a voice name for OpenAI-compatible servers (e.g. alloy), a voice id for ElevenLabs. Empty: the account's default voice.",
     "localVoice": "Voices that run on this computer. The first use downloads the voice (20–160 MB) and the speech engine once.",
     "communityVoice": "A Hugging Face repository in sherpa-onnx format, e.g. owner/repo. Optional: #2 picks speaker 2, @de makes it read German text.",
+    "pronunciations": "German voices: loanwords, compound words and word stress as Wiktionary has them (Raid, Hype, Kirchturm, Hotel). Downloads 3 MB once.",
     "mode": "Queue: after the others. Overlap: right away. Interrupt: stops the current one. Interrupt + clear: also drops the waiting ones.",
     "channel": "Speech on the same channel takes turns; different channels play independently. Default: main."
   },
@@ -154,6 +156,7 @@
     "voice": "Voice",
     "localVoice": "Voice",
     "communityVoice": "Community voice",
+    "pronunciations": "Pronunciation dictionary",
     "speed": "Speed",
     "volume": "Volume",
     "mode": "When something is already speaking",

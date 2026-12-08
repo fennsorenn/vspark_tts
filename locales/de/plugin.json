@@ -28,6 +28,7 @@
     "voice": "Stimme",
     "localVoice": "Stimme",
     "communityVoice": "Community-Stimme",
+    "pronunciations": "Aussprache-Wörterbuch",
     "speed": "Tempo",
     "volume": "Lautstärke",
     "mode": "Wenn schon etwas spricht",
@@ -38,6 +39,7 @@
     "voice": "Die Stimme des Dienstes: ein Stimmname bei OpenAI-kompatiblen Servern (z. B. alloy), eine Stimm-ID bei ElevenLabs. Leer: die Standardstimme des Kontos.",
     "localVoice": "Stimmen, die auf diesem Computer laufen. Beim ersten Mal werden die Stimme (20–160 MB) und die Sprach-Engine einmalig heruntergeladen.",
     "communityVoice": "Ein Hugging-Face-Repository im sherpa-onnx-Format, z. B. besitzer/repo. Optional: #2 wählt Sprecher 2, @de lässt deutschen Text lesen.",
+    "pronunciations": "Deutsche Stimmen: Lehnwörter, zusammengesetzte Wörter und Betonung so, wie Wiktionary sie angibt (Raid, Hype, Kirchturm, Hotel). Lädt einmalig 3 MB herunter.",
     "mode": "Warteschlange: nach den anderen. Überlappen: sofort. Unterbrechen: stoppt die aktuelle. Unterbrechen + leeren: verwirft auch die wartenden.",
     "channel": "Sprache auf demselben Kanal wechselt sich ab; verschiedene Kanäle laufen unabhängig. Standard: main."
   },
@@ -154,6 +156,7 @@
     "voice": "Stimme",
     "localVoice": "Stimme",
     "communityVoice": "Community-Stimme",
+    "pronunciations": "Aussprache-Wörterbuch",
     "speed": "Tempo",
     "volume": "Lautstärke",
     "mode": "Wenn schon etwas spricht",

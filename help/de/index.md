@@ -49,6 +49,28 @@ einmalig die Sprach-Engine (etwa 120 MB) in den Datenordner des Plugins; diese
 Nachricht kommt verspätet, die nächsten nicht. Beim Sprechen wird nichts ins
 Internet geschickt.
 
+### Aussprache-Wörterbuch {#pronunciations}
+
+Deutsche Stimmen sprechen Wörter so aus, wie **Wiktionary** ihre Aussprache
+angibt, wo die eigenen Regeln der Sprach-Engine danebenliegen würden:
+Lehnwörter (*Raid*, *Hype*, *Streamer*, *Community*), zusammengesetzte Wörter
+(*Kirchturm*, *Altstadt*) und die Betonung (*Hotel*). Das Wörterbuch enthält
+rund 450.000 deutsche Wörter und wird mit der ersten deutschen Nachricht
+einmalig heruntergeladen (3 MB).
+
+Es ist für jede deutsche Stimme eingeschaltet. Zum Vergleich, oder wenn ein
+Wort damit schlechter klingt, schalte **Aussprache-Wörterbuch** in den
+Stimm-Einstellungen aus.
+
+Kurze Alltagswörter (*der*, *die*, *ich*, *durch* …) kommen immer von der
+Sprach-Engine: Sie verkürzt sie im Satz so, wie man spricht. Ein Wort mit
+mehreren Bedeutungen (*Weg* / *weg*, *Sub*) bekommt die Aussprache des Worts,
+wie es geschrieben ist, zuerst in seiner Groß- und Kleinschreibung.
+
+Das Wörterbuch ist ein eigener Download mit eigener Lizenz (CC BY-SA 4.0, von
+den Wiktionary-Autorinnen und -Autoren, über das Projekt OLaPh), nicht Teil
+des Plugins.
+
 ### Grafikkarte und CPU {#accel}
 
 Die Stimmen laufen auf der Grafikkarte, wenn eine nutzbar ist, sonst auf der

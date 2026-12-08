@@ -40,6 +40,16 @@ describe('shared module', () => {
     }
   });
 
+  it('the dictionary switch shows for local voices whose language has a lexicon', () => {
+    const field = VOICE_FORM.find((f) => f.path === 'pronunciations')!;
+    const show = (v: Record<string, unknown>) => field.when!((k) => v[k]);
+    expect(show({ provider: 'local', localVoice: 'piper-de_DE-thorsten-medium' })).toBe(true);
+    expect(show({ provider: 'local', localVoice: 'kokoro-de-anna' })).toBe(true);
+    expect(show({ provider: 'local', localVoice: 'piper-en_US-lessac-medium' })).toBe(false);
+    expect(show({ provider: 'local', localVoice: 'community', communityVoice: 'me/voice@de' })).toBe(true);
+    expect(show({ provider: 'openai', localVoice: 'piper-de_DE-thorsten-medium' })).toBe(false);
+  });
+
   it('catalog: every voice has a model; sizes; community ids', () => {
     for (const v of LOCAL_VOICES) expect(MODELS.some((m) => m.id === v.model), v.id).toBe(true);
     expect(new Set(LOCAL_VOICES.map((v) => v.id)).size).toBe(LOCAL_VOICES.length);

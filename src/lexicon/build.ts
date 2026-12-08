@@ -9,6 +9,7 @@
  * phonemes: the word is left to espeak — it stops the lookup from falling
  * through to another spelling (see `tombstones`).
  */
+import { fixEspeakIpa } from '../backend/local/phonemes.js';
 import { wiktionaryToEspeak } from './convert.js';
 
 export interface Candidate {
@@ -107,10 +108,11 @@ export function selectEntries(deTxt: string, listed: Set<string>): { entries: Ca
   return { entries, stats };
 }
 
-/** espeak's output for one word (`--ipa --tie=^`), as a lexicon entry would
- *  replace it: language switches and trailing hyphens removed. */
+/** espeak's output for one German word (`--ipa --tie=^`), as a lexicon
+ *  entry would replace it and as the plugin hears it: `??` fixed, language
+ *  switches and trailing hyphens removed. */
 export function espeakWord(ipa: string): string {
-  return ipa
+  return fixEspeakIpa(ipa, 'de')
     .replace(/\(\^?[a-z]{2,3}(-[a-z0-9-]+)?\)/gi, '')
     .replace(/\^?-(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')

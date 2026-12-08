@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { pickBackend, type Backend } from './accel.js';
 import { NativeVoice, loadOrt, type NativeBackend, type Ort } from './native.js';
 import { Lexicon, lookupWord } from './lexicon.js';
-import { misakiIpa, phonemeSentences, piperPhonemes, type Lookup } from './phonemes.js';
+import { fixEspeakIpa, misakiIpa, phonemeSentences, piperPhonemes, type Lookup } from './phonemes.js';
 
 export interface SynthJob {
   /** Engines to try, in order (see accel.ts). */
@@ -112,7 +112,7 @@ async function phonemize(dir: string, lang: string, sentence: string, misaki = f
   const es = await espeak({
     arguments: ['--phonout', 'out', '-q', '--ipa', ...(misaki ? ['--tie=^'] : []), '-v', lang, '--', sentence],
   });
-  const ipa = es.FS.readFile('out', { encoding: 'utf8' });
+  const ipa = fixEspeakIpa(es.FS.readFile('out', { encoding: 'utf8' }), lang);
   return misaki ? misakiIpa(ipa) : ipa;
 }
 

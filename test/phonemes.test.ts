@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanIpa, misakiIpa, phonemeSentences, piperPhonemes, sentences } from '../src/backend/local/phonemes.js';
+import { cleanIpa, fixEspeakIpa, misakiIpa, phonemeSentences, piperPhonemes, sentences } from '../src/backend/local/phonemes.js';
 import { parseTokens, piperIds } from '../src/backend/local/ortfront.js';
 
 describe('phonemes', () => {
@@ -12,6 +12,13 @@ describe('phonemes', () => {
   it('splits sentences and drops ones without letters', () => {
     expect(sentences('Hallo Welt! Wie geht es?  ...  Gut.')).toEqual(['Hallo Welt!', 'Wie geht es?', 'Gut.']);
     expect(sentences('  \n\t ')).toEqual([]);
+  });
+
+  it('writes the German phoneme espeak prints as ?? (UR) as ʊɾ, in German only', () => {
+    expect(fixEspeakIpa('dɛɾ tˈ??m', 'de')).toBe('dɛɾ tˈʊɾm');
+    expect(fixEspeakIpa('kˈ??t^s', 'de-de')).toBe('kˈʊɾt^s');
+    expect(fixEspeakIpa('a??b', 'en-us')).toBe('a??b');
+    expect(fixEspeakIpa('a??b', 'dev')).toBe('a??b');
   });
 
   it('cleans espeak output', () => {

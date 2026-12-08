@@ -22,6 +22,13 @@ export function cleanIpa(ipa: string): string {
     .trim();
 }
 
+/** Phonemes espeak-ng knows but has no IPA for print as `??`. German has
+ *  one: `UR`, "ur" before a consonant (Turm, durch, kurz), written like its
+ *  siblings `Or` → `ɔɾ`, `Ir` → `ɪɾ`. `lang`: the espeak voice. */
+export function fixEspeakIpa(ipa: string, lang: string): string {
+  return /^de\b/.test(lang) ? ipa.replace(/\?\?/g, 'ʊɾ') : ipa;
+}
+
 /** espeak's tied pairs (`--tie=^`) → the one symbol Kokoro's own G2P
  *  (misaki's espeak fallback) uses for them. */
 const MISAKI_TIES: [string, string][] = [

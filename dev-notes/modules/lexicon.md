@@ -78,8 +78,8 @@ counts and the SHA-256.
 5. Sort by UTF-8 bytes and gzip at level 9. The same inputs give a
    byte-identical file.
 
-de-1 as built on 2026-12-08: 456,426 entries plus 11,788 tombstones,
-3.1 MB gzipped.
+de-1 as built on 2026-12-08: 450,090 entries plus 11,934 tombstones,
+3.0 MB gzipped.
 
 ## Runtime
 
@@ -127,8 +127,11 @@ de-1 as built on 2026-12-08: 456,426 entries plus 11,788 tombstones,
 - **Secondary stress**: about 107k entries differ from espeak only in where
   the secondary stress falls (Wiktionary often has none). They are kept;
   whether to leave them to espeak is open.
-- **Words not in the lexicon** still have espeak's own bugs. One example is
-  `??` for "ur" before a consonant in unlisted words such as "durch".
+- **`??` from espeak**: espeak-ng prints `??` for German `UR` ("ur" before a
+  consonant: Turm, durch), a phoneme it has no IPA for. `fixEspeakIpa`
+  (phonemes.ts) writes it as `ʊɾ`, for German voices only, in the worker and
+  in the build's comparison. Checked on 300 affected words: every `??` was
+  `UR`.
 - **Review**: the curated list comes from reading the changes the lexicon
   makes to vspark's German help text (about 25k words, about 10% changed).
   Other text will surface other bad source entries. Add them to

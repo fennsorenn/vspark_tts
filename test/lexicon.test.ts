@@ -117,6 +117,7 @@ describe('lexicon build', () => {
     ]);
     expect(keepDiffering(entries, espeak).map((e) => e.word)).toEqual(['Hotel', 'neu']);
     expect(espeakWord('(en)rˈe^ɪd(^de)- ')).toBe('rˈe^ɪd');
+    expect(espeakWord('tˈ??m')).toBe('tˈʊɾm');
   });
 
   it('leaves pronominal adverbs to espeak', () => {

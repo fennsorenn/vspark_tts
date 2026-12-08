@@ -44,6 +44,22 @@ The first message with a new voice downloads it (20–160 MB) and, once, the
 speech engine (about 120 MB) into the plugin's data folder; that message is
 late, the next ones are not. Nothing is sent to the internet when speaking.
 
+### Trying a voice {#test}
+
+Next to the **Voice** field (from vspark 0.18.0):
+
+- The **circle** shows whether the voice is on this computer: an arrow
+  means not yet — click it to download the voice now, so the first message
+  is not late. While it downloads the ring fills; a check means ready. A red
+  mark means the download failed: hover it for the reason, click to try
+  again.
+- **▶** speaks a test sentence with the current settings (voice, speed,
+  volume, pronunciation dictionary), in the voice's own language. You hear
+  it only in this editor tab, even with **Sound** off in the top bar;
+  viewers and OBS do not. It works for OpenAI-compatible servers and
+  ElevenLabs too (in the editor's language), and uses a little of the
+  account's credit there.
+
 ### Pronunciation dictionary {#pronunciations}
 
 German voices read words the way **Wiktionary** writes their pronunciation,

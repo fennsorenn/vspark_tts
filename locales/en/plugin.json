@@ -179,5 +179,8 @@
       "voiceHint": "The id from ElevenLabs' voice library (Voices → ID).",
       "setup": "Create an API key at elevenlabs.io (Profile → API keys). A key limited to *Text to Speech* is enough. Optionally set the model (default `eleven_multilingual_v2`) and a default voice id."
     }
+  },
+  "button": {
+    "testVoice": "Speak a test sentence with these settings (only in this editor tab)"
   }
 }

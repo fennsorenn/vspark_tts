@@ -3,8 +3,8 @@
  * and the alert section): provider, account, voice, pronunciation lexicon,
  * speed, volume, play mode and channel. Field names are the speak node's input ports.
  */
-import type { FormField } from '@vspark/plugin-sdk';
-import { ELEVENLABS_PROVIDER, OPENAI_PROVIDER } from './ids.js';
+import type { FieldButton, FormField } from '@vspark/plugin-sdk';
+import { ELEVENLABS_PROVIDER, OPENAI_PROVIDER, TEST_VOICE_COMMAND } from './ids.js';
 import { COMMUNITY_PREFIX, DEFAULT_LOCAL_VOICE, LOCAL_VOICES, lexiconFor, localVoice } from './catalog.js';
 import { DEFAULT_CHANNEL, MODES, PROVIDERS, asProvider, type Mode } from './options.js';
 
@@ -45,6 +45,16 @@ type Read = (key: string) => unknown;
 const is = (p: string) => (r: Read) => asProvider(r('provider')) === p;
 const remote = (r: Read) => asProvider(r('provider')) !== 'local';
 
+/** Speaks a test sentence with the current settings (SDK 0.2.3). */
+const TEST_BUTTON: FieldButton = { id: TEST_VOICE_COMMAND, icon: 'play', label: 'button.testVoice' };
+
+/** The id of a local voice's download status (`ctx.status`): `voice:` and
+ *  the voice id, with characters a status id may not have (`/` of a
+ *  community repository) as `_`. */
+export function voiceStatusId(voiceId: string): string {
+  return `voice:${voiceId.replace(/[^A-Za-z0-9_.:-]/g, '_')}`;
+}
+
 /** The fields as the host's generated form (Action steps). Select labels:
  *  `option.<field>.<value>`; field labels `field.<field>`, hints `hint.<field>`. */
 export const VOICE_FORM: FormField[] = [
@@ -63,7 +73,7 @@ export const VOICE_FORM: FormField[] = [
     provider: ELEVENLABS_PROVIDER,
     when: is('elevenlabs'),
   },
-  { path: 'voice', control: 'text', label: 'field.voice', hint: 'hint.voice', when: remote },
+  { path: 'voice', control: 'text', label: 'field.voice', hint: 'hint.voice', when: remote, buttons: [TEST_BUTTON] },
   {
     path: 'localVoice',
     control: 'select',
@@ -71,6 +81,9 @@ export const VOICE_FORM: FormField[] = [
     hint: 'hint.localVoice',
     options: [...LOCAL_VOICES.map((v) => v.id), COMMUNITY_CHOICE],
     when: is('local'),
+    // The chosen voice's download (SDK 0.2.3; older hosts ignore it).
+    status: (r) => voiceStatusId(effectiveLocalVoice(r('localVoice'), r('communityVoice'))),
+    buttons: [TEST_BUTTON],
   },
   {
     path: 'communityVoice',

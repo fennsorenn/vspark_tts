@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ENGINE_PACKAGES, LEXICONS, MODELS, ORT_CUDA, ORT_PACKAGES } from '../src/shared/catalog.js';
-import { LocalEngine, NeedWasm, type GpuState } from '../src/backend/local/engine.js';
+import { LocalEngine, NeedWasm, type GpuState, type VoiceStatus } from '../src/backend/local/engine.js';
+import { voiceInstalled } from '../src/backend/local/install.js';
 import { gpuProvider } from '../src/backend/local/native.js';
 import type { SynthJob, SynthResult } from '../src/backend/local/worker.js';
 
@@ -28,7 +29,12 @@ function dataDir(): string {
   return d;
 }
 
-function setup(accel: string, gpu: GpuState, run: (job: SynthJob, n: number) => Promise<SynthResult>) {
+function setup(
+  accel: string,
+  gpu: GpuState,
+  run: (job: SynthJob, n: number) => Promise<SynthResult>,
+  extra: Partial<ConstructorParameters<typeof LocalEngine>[0]> = {}
+) {
   const d = dataDir();
   const logs: string[] = [];
   const jobs: SynthJob[] = [];
@@ -43,6 +49,7 @@ function setup(accel: string, gpu: GpuState, run: (job: SynthJob, n: number) => 
       jobs.push(job);
       return run(job, jobs.length);
     },
+    ...extra,
   });
   return { engine, logs, jobs, dir: d };
 }
@@ -179,5 +186,38 @@ describe('local engine: the child process', () => {
     } finally {
       engine.dispose();
     }
+  });
+});
+
+describe('local engine: a voice\'s download status', () => {
+  it('prepare downloads without speaking and reports ready once', async () => {
+    const seen: [string, VoiceStatus][] = [];
+    const { engine, jobs } = setup('cpu', { state: 'ready' }, ok('cpu'), { onStatus: (v, s) => seen.push([v, s]) });
+    await engine.prepare('piper-de_DE-thorsten-medium');
+    await engine.synth('piper-de_DE-thorsten-medium', req);
+    expect(jobs).toHaveLength(1);
+    expect(seen).toEqual([['piper-de_DE-thorsten-medium', { state: 'ready' }]]);
+  });
+
+  it('reports progress while downloading, then the error', async () => {
+    const seen: VoiceStatus[] = [];
+    const body = new Uint8Array(1000);
+    const { engine, dir } = setup('cpu', { state: 'ready' }, ok('cpu'), {
+      fetch: (async () => new Response(body, { headers: { 'content-length': '1000' } })) as unknown as typeof fetch,
+      onStatus: (_v, s) => seen.push(s),
+    });
+    const m = MODELS.find((x) => x.id === 'piper-de_DE-thorsten-medium')!;
+    rmSync(join(dir, 'models', m.id, m.files[0]!.name));
+    expect(voiceInstalled(dir, 'piper-de_DE-thorsten-medium')).toBe(false);
+    await expect(engine.prepare('piper-de_DE-thorsten-medium')).rejects.toThrow(/checksum/);
+    expect(seen[0]).toEqual({ state: 'busy', progress: 1 });
+    expect(seen.at(-1)).toMatchObject({ state: 'error', error: expect.stringMatching(/checksum/) });
+  });
+
+  it('knows which voices are downloaded', () => {
+    const { dir } = setup('cpu', { state: 'ready' }, ok('cpu'));
+    expect(voiceInstalled(dir, 'kokoro-de-anna')).toBe(true);
+    expect(voiceInstalled(dir, 'community:me/voice')).toBe(false);
+    expect(voiceInstalled(dir, 'nope')).toBe(false);
   });
 });

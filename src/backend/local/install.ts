@@ -250,3 +250,14 @@ export function installedModels(dataDir: string): string[] {
   const dir = join(dataDir, 'models');
   return existsSync(dir) ? readdirSync(dir).filter((n) => n !== 'community') : [];
 }
+
+/** Whether a voice's own files are downloaded (a catalog voice's model
+ *  files, a community voice's folder); the engines it runs on may still be
+ *  missing. */
+export function voiceInstalled(dataDir: string, voiceId: string): boolean {
+  const community = parseCommunityVoice(voiceId);
+  if (community) return existsSync(join(dataDir, 'models', 'community', community.repo.replace('/', '__'), 'voice.json'));
+  const v = localVoice(voiceId);
+  const m = v ? modelDef(v.model) : undefined;
+  return !!m && m.files.every((f) => existsSync(join(dataDir, 'models', m.id, f.name)));
+}

@@ -14,3 +14,8 @@ export const ALERT_EXTENSION = `${PLUGIN_ID}_alert`;
 /** Account providers (full ids). */
 export const OPENAI_PROVIDER = `${PLUGIN_ID}:openai`;
 export const ELEVENLABS_PROVIDER = `${PLUGIN_ID}:elevenlabs`;
+
+/** Field commands (SDK 0.2.3): speak a test sentence with the current
+ *  settings; download a local voice ahead of its first use. */
+export const TEST_VOICE_COMMAND = `${PLUGIN_ID}_test_voice`;
+export const DOWNLOAD_VOICE_COMMAND = `${PLUGIN_ID}_download_voice`;

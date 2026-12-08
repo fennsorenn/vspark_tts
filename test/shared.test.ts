@@ -4,6 +4,8 @@ import factory from '../src/shared/index.js';
 import { alertExtension, DEFAULT_ALERT_TEMPLATE } from '../src/shared/alert.js';
 import { LOCAL_VOICES, MODELS, parseCommunityVoice, voiceDownloadSize } from '../src/shared/catalog.js';
 import { VOICE_FORM } from '../src/shared/settings.js';
+import { TEST_VOICE_COMMAND } from '../src/shared/ids.js';
+import { TEST_PHRASES, testPhrase } from '../src/shared/phrases.js';
 import { alertWorld, fakeShared } from './fakeSdk.js';
 
 type Doc = Record<string, unknown>;
@@ -28,6 +30,7 @@ describe('shared module', () => {
       for (const f of form) {
         keys.push(f.label);
         if (f.hint) keys.push(f.hint);
+        for (const b of f.buttons ?? []) keys.push(b.label);
         if (f.control === 'select') for (const o of f.options ?? []) keys.push(`option.${f.path}.${o}`);
       }
     const ext = out.compositeExtensions![0]!;
@@ -38,6 +41,26 @@ describe('shared module', () => {
       const d = locale(l);
       expect(keys.filter((k) => typeof get(d, k) !== 'string'), l).toEqual([]);
     }
+  });
+
+  it('the voice field shows the chosen voice\'s download and a test button; the alert section too', () => {
+    const field = VOICE_FORM.find((f) => f.path === 'localVoice')!;
+    const status = (v: Record<string, unknown>) => field.status!((k) => v[k]);
+    expect(status({ localVoice: 'kokoro-de-anna' })).toBe('voice:kokoro-de-anna');
+    expect(status({ localVoice: 'community', communityVoice: 'me/voice@de' })).toBe('voice:community:me_voice_de');
+    expect(field.buttons).toEqual([{ id: TEST_VOICE_COMMAND, icon: 'play', label: 'button.testVoice' }]);
+    expect(VOICE_FORM.find((f) => f.path === 'voice')!.buttons).toEqual(field.buttons);
+    const ext = out.compositeExtensions![0]!.settings.find((s) => s.key === 'localVoice')!;
+    expect(ext.status).toBe(field.status);
+    expect(ext.buttons).toBe(field.buttons);
+  });
+
+  it('test sentences by language, English otherwise', () => {
+    expect(testPhrase('de')).toContain('Hallo');
+    expect(testPhrase('en-gb-x-rp')).toBe(TEST_PHRASES.en);
+    expect(testPhrase('pt-br')).toBe(TEST_PHRASES.pt);
+    expect(testPhrase('ja')).toBe(TEST_PHRASES.en);
+    expect(testPhrase(undefined)).toBe(TEST_PHRASES.en);
   });
 
   it('the dictionary switch shows for local voices whose language has a lexicon', () => {

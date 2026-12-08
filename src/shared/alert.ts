@@ -67,6 +67,8 @@ export function alertExtension(sdk: SharedSdk): CompositeExtensionDef {
         ...(f.step !== undefined ? { step: f.step } : {}),
         ...(f.provider ? { provider: f.provider } : {}),
         ...(f.when ? { when: f.when } : {}),
+        ...(f.status ? { status: f.status } : {}),
+        ...(f.buttons ? { buttons: f.buttons } : {}),
       },
       defaults[f.path as keyof typeof defaults]
     )

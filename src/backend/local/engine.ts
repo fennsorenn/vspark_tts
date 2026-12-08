@@ -40,7 +40,15 @@ export interface LocalEngineOptions {
   run?: (job: SynthJob) => Promise<SynthResult>;
   /** Replaces the GPU library check (tests). */
   gpuState?: () => GpuState;
+  /** A voice's downloads: in progress, done, failed (only changes). */
+  onStatus?: (voiceId: string, status: VoiceStatus) => void;
 }
+
+/** Where a voice's downloads stand. `progress`: of the file in progress. */
+export type VoiceStatus =
+  | { state: 'busy'; progress?: number }
+  | { state: 'ready' }
+  | { state: 'error'; error: string };
 
 /** GPU execution provider on this machine: `ready` (its libraries are
  *  there), `missing` (some are not: `missing` lists them), `none`. */
@@ -72,6 +80,8 @@ export class LocalEngine {
   private chain: Promise<unknown> = Promise.resolve();
   private idle: NodeJS.Timeout | undefined;
   private lastLogged = new Map<string, number>();
+  /** The last status reported per voice (only changes are reported). */
+  private lastStatus = new Map<string, string>();
   private logged = new Set<string>();
   private gpu: GpuState | undefined;
   /** onnxruntime failed to install: native backends are off (until restart). */
@@ -116,12 +126,43 @@ export class LocalEngine {
     return g;
   }
 
-  private async synthNow(voiceId: string, req: SynthRequest): Promise<SpeechAudio> {
+  /** Download what a voice needs (if anything), without speaking. */
+  prepare(voiceId: string): Promise<void> {
+    const run = this.chain.then(() => this.prepareJob(voiceId, { text: '', voice: '', speed: 1 }).then(() => undefined));
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  private report(voiceId: string, status: VoiceStatus): void {
+    const key = JSON.stringify(status);
+    if (this.lastStatus.get(voiceId) === key) return;
+    this.lastStatus.set(voiceId, key);
+    this.opts.onStatus?.(voiceId, status);
+  }
+
+  /** Install what the voice needs and build its job; reports the voice's
+   *  status (busy while downloading, then ready, or the error). */
+  private async prepareJob(voiceId: string, req: SynthRequest): Promise<SynthJob> {
+    const progress: InstallProgress = (what, received, total) => {
+      this.progress(what, received, total);
+      this.report(voiceId, { state: 'busy', ...(total ? { progress: Math.floor((received / total) * 100) / 100 } : {}) });
+    };
+    try {
+      const job = await this.buildJob(voiceId, req, progress);
+      this.report(voiceId, { state: 'ready' });
+      return job;
+    } catch (e) {
+      if (!req.signal?.aborted) this.report(voiceId, { state: 'error', error: (e as Error).message });
+      throw e;
+    }
+  }
+
+  private async buildJob(voiceId: string, req: SynthRequest, progress: InstallProgress): Promise<SynthJob> {
     if (req.signal?.aborted) throw new TtsError('cancelled');
     const dataDir = this.opts.dataDir();
     const fetch = this.opts.fetch;
     const accel = asAccel(this.opts.accel?.());
-    const voice = await resolveVoice(fetch, dataDir, voiceId, this.progress);
+    const voice = await resolveVoice(fetch, dataDir, voiceId, progress);
     let order = backendOrder(accel, !!voice.gpu, this.gpuState(accel).state);
     if (this.nativeFailed) order = order.filter((b) => b === 'wasm');
     if (voice.nativeOnly) {
@@ -133,12 +174,12 @@ export class LocalEngine {
             : 'this voice needs the native engine (onnxruntime), which could not be installed here'
         );
     }
-    const espeakDir = voice.espeak ? await ensurePackage(fetch, dataDir, ENGINE_PACKAGES.espeak, this.progress) : undefined;
+    const espeakDir = voice.espeak ? await ensurePackage(fetch, dataDir, ENGINE_PACKAGES.espeak, progress) : undefined;
     const lex = req.pronunciations === false ? undefined : lexiconFor(voice.espeak);
     let pronunciations: string | undefined;
     if (lex) {
       try {
-        pronunciations = await ensureLexicon(fetch, dataDir, lex, this.progress);
+        pronunciations = await ensureLexicon(fetch, dataDir, lex, progress);
       } catch (e) {
         this.once('warn', `local voices: the pronunciation lexicon could not be downloaded (${(e as Error).message}); speaking without it`);
       }
@@ -147,7 +188,7 @@ export class LocalEngine {
     let ortDir: string | undefined;
     if (order[0] !== 'wasm') {
       try {
-        ortDir = await ensureOrt(fetch, dataDir, this.progress);
+        ortDir = await ensureOrt(fetch, dataDir, progress);
       } catch (e) {
         this.nativeFailed = true;
         this.opts.log.warn(`local voices: onnxruntime could not be installed (${(e as Error).message}); using WebAssembly`);
@@ -158,14 +199,14 @@ export class LocalEngine {
     let gpuModel: string | undefined;
     if (order[0] === 'gpu' && ortDir) {
       try {
-        if (gpuProvider() === 'cuda') await ensureCudaProvider(fetch, dataDir, ortDir, this.progress);
-        gpuModel = await ensureGpuModel(fetch, voice, this.progress);
+        if (gpuProvider() === 'cuda') await ensureCudaProvider(fetch, dataDir, ortDir, progress);
+        gpuModel = await ensureGpuModel(fetch, voice, progress);
       } catch (e) {
         this.once('warn', `local voices: GPU files could not be downloaded (${(e as Error).message}); using the CPU`);
         order = order.filter((b) => b !== 'gpu');
       }
     }
-    const sherpa = () => ensurePackage(fetch, dataDir, ENGINE_PACKAGES.sherpa, this.progress);
+    const sherpa = () => ensurePackage(fetch, dataDir, ENGINE_PACKAGES.sherpa, progress);
     const sherpaDir = order[0] === 'wasm' || this.wasmNeeded ? await sherpa() : undefined;
     if (req.signal?.aborted) throw new TtsError('cancelled');
 
@@ -188,6 +229,11 @@ export class LocalEngine {
       text: req.text,
       threads: THREADS,
     };
+    return job;
+  }
+
+  private async synthNow(voiceId: string, req: SynthRequest): Promise<SpeechAudio> {
+    const job = await this.prepareJob(voiceId, req);
     const run = this.opts.run ?? ((j: SynthJob) => this.runInChild(j));
     let out: SynthResult;
     try {
@@ -196,7 +242,7 @@ export class LocalEngine {
       if (!(e instanceof NeedWasm)) throw e;
       this.once('warn', `local voices: the native engine did not load (${e.message}); using WebAssembly`);
       this.wasmNeeded = true;
-      out = await run({ ...job, sherpaDir: await sherpa() });
+      out = await run({ ...job, sherpaDir: await ensurePackage(this.opts.fetch, this.opts.dataDir(), ENGINE_PACKAGES.sherpa, this.progress) });
     }
     for (const n of out.notes) this.once('warn', `local voices: ${n}`);
     if (out.backend !== this.lastBackend) {

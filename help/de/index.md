@@ -49,6 +49,23 @@ einmalig die Sprach-Engine (etwa 120 MB) in den Datenordner des Plugins; diese
 Nachricht kommt verspätet, die nächsten nicht. Beim Sprechen wird nichts ins
 Internet geschickt.
 
+### Eine Stimme ausprobieren {#test}
+
+Neben dem Feld **Stimme** (ab vspark 0.18.0):
+
+- Der **Kreis** zeigt, ob die Stimme schon auf diesem Computer ist: ein
+  Pfeil heißt noch nicht — klicken, um sie jetzt herunterzuladen, damit die
+  erste Nachricht nicht verspätet kommt. Während des Downloads füllt sich der
+  Ring; ein Haken heißt bereit. Ein rotes Zeichen heißt, der Download ist
+  fehlgeschlagen: mit der Maus darauf zeigen für den Grund, klicken für einen
+  neuen Versuch.
+- **▶** spricht einen Testsatz mit den aktuellen Einstellungen (Stimme,
+  Tempo, Lautstärke, Aussprache-Wörterbuch), in der Sprache der Stimme. Du
+  hörst ihn nur in diesem Editor-Tab, auch wenn **Ton** in der oberen Leiste
+  aus ist; Zuschauer und OBS nicht. Das geht auch mit OpenAI-kompatiblen
+  Servern und ElevenLabs (in der Sprache des Editors) und verbraucht dort
+  etwas Guthaben des Kontos.
+
 ### Aussprache-Wörterbuch {#pronunciations}
 
 Deutsche Stimmen sprechen Wörter so aus, wie **Wiktionary** ihre Aussprache

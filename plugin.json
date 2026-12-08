@@ -2,7 +2,7 @@
   "id": "tts",
   "version": "0.1.0",
   "apiVersion": 2,
-  "vspark": ">=0.17.0",
+  "vspark": ">=0.18.0",
   "name": {
     "en": "Text to Speech",
     "de": "Sprachausgabe"

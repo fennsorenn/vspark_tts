@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendSdk } from '@vspark/plugin-sdk';
 import { createNodes } from '../src/backend/nodes.js';
 import { SpeechService } from '../src/backend/service.js';
+import { AudioMixer } from '../src/backend/audio/mixer.js';
+import { floatToWav } from '../src/backend/wav.js';
 import type { SpeechAudio } from '../src/backend/providers/types.js';
 import { fakeBackendSdk, wire } from './fakeSdk.js';
 import { VOICE_FIELDS } from '../src/shared/settings.js';
@@ -17,7 +19,7 @@ function setup(synth: (voice: string, req: { text: string }) => Promise<SpeechAu
     config: {},
   } as never;
   const local = { synth: vi.fn(synth), dispose: vi.fn() };
-  const service = new SpeechService(ctx, fetch, local);
+  const service = new SpeechService(ctx, fetch, local, new AudioMixer({ inline: true }));
   const [Speak, Control, Alert] = createNodes(fakeBackendSdk as unknown as BackendSdk, () => service) as unknown as (new () => {
     _config: Record<string, unknown>;
     unbind(): void;
@@ -121,6 +123,29 @@ describe('tts_alert', () => {
     m.call('onPrepare', { instance: 3, item });
     await flush();
     expect(m.emitted.map((e) => e[0])).toEqual(['claim', 'ready', 'done']);
+  });
+
+  it("in advanced mode only the template's tags count, unless viewers may use tags", async () => {
+    vi.useRealTimers();
+    const wavAudio = async (): Promise<SpeechAudio> => ({ data: floatToWav(new Float32Array(2400).fill(0.1), 24000), mime: 'audio/wav', duration: 0.1 });
+    const voices = [
+      { name: 'one', localVoice: 'a' },
+      { name: 'two', localVoice: 'b' },
+    ];
+    const said = async (viewerTags: boolean) => {
+      const s = setup(wavAudio);
+      const n = s.make(s.Alert, { ...VOICE, advanced: true, voices, viewerTags, template: '[two] ${displayName}: ${message}' }, ['claim', 'ready', 'done']);
+      n.call('onPrepare', { instance: 1, item: { text: '[one] hi [x]', data: { displayName: 'A[two]' } } });
+      await vi.waitFor(() => expect(s.local.synth).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 20));
+      return s.local.synth.mock.calls.map(([v, r]) => [v, (r as { text: string }).text]);
+    };
+    expect(await said(false)).toEqual([['b', 'A[two]: [one] hi [x]']]);
+    // (the lone ':' between two tags is not speakable: skipped)
+    expect(await said(true)).toEqual([
+      ['b', 'A'],
+      ['a', 'hi'],
+    ]);
   });
 
   it('an alert that finishes before its speech started drops it; unbind drops held ones', async () => {

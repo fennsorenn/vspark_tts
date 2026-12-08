@@ -19,6 +19,8 @@ const entries = {
   ui: { src: 'src/ui/index.tsx', platform: 'browser' },
   // The local engine's child process (forked by backend.mjs, not loaded by vspark).
   'local-engine': { src: 'src/backend/local/worker.ts', platform: 'node' },
+  // The audio effects' worker thread (started by backend.mjs).
+  'audio-worker': { src: 'src/backend/audio/worker.ts', platform: 'node' },
 };
 
 rmSync(dist, { recursive: true, force: true });

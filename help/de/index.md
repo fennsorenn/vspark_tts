@@ -137,6 +137,77 @@ zeigen **Unter Konten einrichten**, bis es eines gibt.
 ein Stimmname wie `alloy` bei OpenAI-kompatiblen Servern, eine Stimm-ID bei
 ElevenLabs.
 
+## Effekte {#effects}
+
+Jede Stimme kann Effekte bekommen, unter ihren übrigen Einstellungen. Sie
+ändern den Klang, nicht die Worte; 0 oder Aus lässt einen Effekt weg.
+
+- **Tonhöhe** – höher oder tiefer in Halbtönen, im selben Tempo.
+- **Roboter** – ein Vocoder. *Feste Tonhöhe* ist der klassische monotone
+  Roboter (die **Roboter-Tonhöhe** in Hz einstellen; 90–110 ist tief).
+  *Melodie folgen* behält das Auf und Ab der Stimme; *Auf Töne runden* rundet
+  es auf Noten, wie Autotune. **Roboter transponieren** verschiebt die
+  Melodie-Varianten nach oben oder unten. **Roboter-Verständlichkeit**
+  gleicht die Frequenzen aus, damit dunkle Stimmen verständlich bleiben (0,5
+  ist ein guter Anfang).
+- **Ringmodulation** – metallisch und summend; etwa 40 Hz, schön zusammen mit
+  Roboter.
+- **Kompressor** – gleicht laute und leise Stellen an: dichter, präsenter.
+- **Tiefpass** – dumpf, wie durch eine Wand (niedriger = dumpfer).
+- **Funk** – wie ein Funkgerät: dünn, leicht verzerrt, etwas Rauschen.
+- **Hall** – ein Raum oder Saal um die Stimme.
+
+Effekte brauchen unkomprimierten Ton: Ein OpenAI-kompatibler Server, der MP3
+statt WAV schickt, spielt ohne sie (das Protokoll vermerkt es).
+
+## Mehrere Stimmen in einem Text {#advanced}
+
+Schalte **Erweitert (Stimmenliste und Tags)** ein. Statt der Einstellungen
+für eine Stimme erscheint eine Liste von **Stimmen**: Gib jeder einen
+**Namen** (ein Wort, etwa `erzaehler` oder `robot`), eine Stimme und ihre
+Effekte. Die ▶-Schaltfläche jedes Eintrags probiert diese Stimme aus.
+
+Im Text wechselt ein Tag in eckigen Klammern die Stimme oder ändert eine
+Einstellung bis zum nächsten Tag. Der Text beginnt mit der ersten Stimme der
+Liste.
+
+```
+[erzaehler] Willkommen zurück! [robot] Systeme online. [erzaehler speed=1.2] Los geht's!
+```
+
+| Tag | Wirkung |
+| --- | --- |
+| `[robot]` | wechselt zur Stimme namens robot, mit ihren eigenen Einstellungen |
+| `[speed=1.3]` | Tempo, 0,25–3 |
+| `[volume=0.5]` | Lautstärke, 0–1 |
+| `[pitch=-3]` | Tonhöhe in Halbtönen, −12–12 |
+| `[robot=follow]` | der Roboter-Effekt: `fixed`, `follow`, `snap`, `off` oder eine Tonhöhe in Hz wie `robot=95` |
+| `[robotshift=-5]` | verschiebt die Melodie des Roboters (follow / snap) |
+| `[robotbalance=0.5]` | Roboter-Verständlichkeit, 0–1 |
+| `[ring]` / `[ring=60]` | Ringmodulation (40 Hz) / in Hz; `ring=off` |
+| `[compress]` / `[compress=0.8]` | Kompressor (0,5) / Stärke 0–1 |
+| `[lowpass]` / `[lowpass=800]` | Tiefpass (1500 Hz) / in Hz; `lowpass=off` |
+| `[radio]` / `[radio=off]` | der Funk-Effekt an / aus |
+| `[reverb]` / `[reverb=0.6]` | Hall (0,35) / Stärke 0–1; `reverb=off` |
+| `[reset]` | zurück zu den eigenen Einstellungen der aktuellen Stimme |
+
+Mehrere Einstellungen passen in ein Tag: `[robot speed=0.9 reverb]`. Ein
+Stimmenname zählt vor einer Einstellung, nenne eine Stimme also nicht
+`radio`. Unbekannte Namen und Einstellungen werden ignoriert, nie vorgelesen.
+Für eine Klammer, die kein Tag ist, schreibe `\[`. Zahlen schreibst du in
+Tags mit Punkt: `speed=1.3`.
+
+**Zuschauer dürfen Tags verwenden**: Standardmäßig aus – dann zählen Tags nur
+dort, wo du sie geschrieben hast; was Zuschauer schicken (`${message}`, ein
+Name, …), wird samt Klammern als normaler Text gelesen. Schalte es ein, etwa
+für eine Belohnung, bei der der Chat die Stimme wählt.
+
+Jeder Wechsel erzeugt sein Stück einzeln, danach werden sie mit einer kurzen
+Pause verbunden; die Grenze von 500 Zeichen zählt den gesprochenen Text,
+nicht die Tags. Höchstens 20 Stücke pro Text. Alle Stimmen werden auf
+dieselbe Lautstärke gebracht, sodass die **Lautstärke** jeder Stimme (und
+`volume=`) den Unterschied macht.
+
 ## Warteschlange, Modi und Kanäle {#queue}
 
 Die Sprachausgabe redet nie über sich selbst, außer du willst es. Jede

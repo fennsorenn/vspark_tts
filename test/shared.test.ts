@@ -26,13 +26,18 @@ describe('shared module', () => {
     for (const s of out.stepTypes!) keys.push(`steps.${s.type}.label`, `steps.${s.type}.description`);
     for (const p of out.actionPresets!) keys.push(p.label);
     const forms = [VOICE_FORM, ...out.stepTypes!.map((s) => (s as { form?: typeof VOICE_FORM }).form ?? [])];
-    for (const form of forms)
+    const walk = (form: typeof VOICE_FORM): void => {
       for (const f of form) {
         keys.push(f.label);
         if (f.hint) keys.push(f.hint);
+        if (f.itemLabel) keys.push(f.itemLabel);
+        if (f.addLabel) keys.push(f.addLabel);
         for (const b of f.buttons ?? []) keys.push(b.label);
         if (f.control === 'select') for (const o of f.options ?? []) keys.push(`option.${f.path}.${o}`);
+        if (f.fields) walk([...f.fields]);
       }
+    };
+    for (const form of forms) walk(form);
     const ext = out.compositeExtensions![0]!;
     keys.push(`group.${ext.group}`);
     for (const s of ext.settings) keys.push(`setting.${s.key}`);

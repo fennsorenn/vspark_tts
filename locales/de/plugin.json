@@ -33,7 +33,21 @@
     "volume": "Lautstärke",
     "mode": "Wenn schon etwas spricht",
     "channel": "Kanal",
-    "action": "Aktion"
+    "action": "Aktion",
+    "advanced": "Erweitert (Stimmenliste und Tags)",
+    "voices": "Stimmen",
+    "viewerTags": "Zuschauer dürfen Tags verwenden",
+    "name": "Name",
+    "pitch": "Tonhöhe (Halbtöne)",
+    "robot": "Roboter",
+    "robotHz": "Roboter-Tonhöhe (Hz)",
+    "robotShift": "Roboter transponieren (Halbtöne)",
+    "robotBalance": "Roboter-Verständlichkeit",
+    "ring": "Ringmodulation (Hz)",
+    "compress": "Kompressor",
+    "lowpass": "Tiefpass (Hz)",
+    "radio": "Funk",
+    "reverb": "Hall"
   },
   "hint": {
     "voice": "Die Stimme des Dienstes: ein Stimmname bei OpenAI-kompatiblen Servern (z. B. alloy), eine Stimm-ID bei ElevenLabs. Leer: die Standardstimme des Kontos.",
@@ -41,7 +55,17 @@
     "communityVoice": "Ein Hugging-Face-Repository im sherpa-onnx-Format, z. B. besitzer/repo. Optional: #2 wählt Sprecher 2, @de lässt deutschen Text lesen.",
     "pronunciations": "Deutsche Stimmen: Lehnwörter, zusammengesetzte Wörter und Betonung so, wie Wiktionary sie angibt (Raid, Hype, Kirchturm, Hotel). Lädt einmalig 3 MB herunter.",
     "mode": "Warteschlange: nach den anderen. Überlappen: sofort. Unterbrechen: stoppt die aktuelle. Unterbrechen + leeren: verwirft auch die wartenden.",
-    "channel": "Sprache auf demselben Kanal wechselt sich ab; verschiedene Kanäle laufen unabhängig. Standard: main."
+    "channel": "Sprache auf demselben Kanal wechselt sich ab; verschiedene Kanäle laufen unabhängig. Standard: main.",
+    "advanced": "Wechselt Stimme, Tempo, Lautstärke und Effekte mitten im Text mit Tags wie [robot] oder [speed=1.3]. Siehe Hilfeseite.",
+    "voices": "Die Stimmen, zu denen der Text per Name wechseln kann. Der Text beginnt mit der ersten.",
+    "viewerTags": "Aus: Nur Tags, die du selbst in den Text schreibst, zählen; Tags in dem, was Zuschauer schicken, werden als normaler Text vorgelesen. An: Auch Zuschauer können Stimmen und Effekte wechseln.",
+    "name": "Wird in Tags verwendet: [Name]. Ein Wort, z. B. robot.",
+    "pitch": "Höher oder tiefer, ohne das Tempo zu ändern. 0 = aus.",
+    "robot": "Ein Vocoder: Feste Tonhöhe klingt monoton, Melodie folgen behält die Sprachmelodie, Auf Töne runden rundet sie auf Noten.",
+    "robotBalance": "Gleicht die Frequenzen aus, damit dunkle Stimmen verständlich bleiben. 0 = aus.",
+    "ring": "Ein metallischer, summender Klang; etwa 40 passt gut. 0 = aus.",
+    "compress": "Gleicht laute und leise Stellen an: dichter, präsenter. 0 = aus.",
+    "lowpass": "Dumpf, wie durch eine Wand. Niedriger = dumpfer; 0 = aus."
   },
   "option": {
     "provider": {
@@ -143,6 +167,12 @@
       "kokoro-pm_santa": "Kokoro · Português (BR) · Santa",
       "kokoro-em_santa": "Kokoro · Español · Santa",
       "community": "Community-Stimme…"
+    },
+    "robot": {
+      "off": "Aus",
+      "fixed": "Feste Tonhöhe",
+      "follow": "Melodie folgen",
+      "snap": "Auf Töne runden"
     }
   },
   "group": {
@@ -160,7 +190,20 @@
     "speed": "Tempo",
     "volume": "Lautstärke",
     "mode": "Wenn schon etwas spricht",
-    "channel": "Kanal"
+    "channel": "Kanal",
+    "advanced": "Erweitert (Stimmenliste und Tags)",
+    "voices": "Stimmen",
+    "viewerTags": "Zuschauer dürfen Tags verwenden",
+    "pitch": "Tonhöhe (Halbtöne)",
+    "robot": "Roboter",
+    "robotHz": "Roboter-Tonhöhe (Hz)",
+    "robotShift": "Roboter transponieren (Halbtöne)",
+    "robotBalance": "Roboter-Verständlichkeit",
+    "ring": "Ringmodulation (Hz)",
+    "compress": "Kompressor",
+    "lowpass": "Tiefpass (Hz)",
+    "radio": "Funk",
+    "reverb": "Hall"
   },
   "account": {
     "baseUrl": "Serveradresse",
@@ -182,5 +225,9 @@
   },
   "button": {
     "testVoice": "Einen Testsatz mit diesen Einstellungen sprechen (nur in diesem Editor-Tab)"
+  },
+  "voices": {
+    "item": "Stimme {{n}}",
+    "add": "Stimme hinzufügen"
   }
 }

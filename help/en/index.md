@@ -124,6 +124,71 @@ These need an account in the **Accounts** window — the voice settings show
 voice name such as `alloy` for OpenAI-compatible servers, a voice id for
 ElevenLabs.
 
+## Effects {#effects}
+
+Every voice can take effects, set under its other settings. They change the
+sound, not the words; 0 or Off leaves an effect out.
+
+- **Pitch** — higher or lower in semitones, at the same tempo.
+- **Robot** — a vocoder. *Fixed pitch* is the classic monotone robot (set its
+  **Robot pitch** in Hz; 90–110 is deep). *Follow the melody* keeps the
+  voice's own rise and fall; *Snap to notes* rounds it to musical notes, like
+  auto-tune. **Robot transpose** moves the melody versions up or down.
+  **Robot clarity** evens out the frequencies so dark voices stay
+  understandable (0.5 is a good start).
+- **Ring modulation** — metallic and buzzing; about 40 Hz, nice with Robot.
+- **Compressor** — evens out loud and quiet parts: denser, more upfront.
+- **Low-pass** — muffled, as through a wall (lower = more muffled).
+- **Radio** — a walkie-talkie: thin, slightly distorted, a little hiss.
+- **Reverb** — a room or hall around the voice.
+
+Effects need uncompressed audio: an OpenAI-compatible server that sends MP3
+instead of WAV plays without them (the log says so).
+
+## Several voices in one text {#advanced}
+
+Switch on **Advanced (voice list and tags)**. The single voice settings make
+way for a list of **Voices**: give each one a **Name** (one word, such as
+`narrator` or `robot`), a voice and its effects. The ▶ button of each entry
+tries that voice.
+
+In the text, a tag in square brackets switches the voice or changes a
+setting until the next tag. The text starts with the first voice of the list.
+
+```
+[narrator] Welcome back! [robot] Systems online. [narrator speed=1.2] Let's go!
+```
+
+| Tag | Does |
+| --- | --- |
+| `[robot]` | switches to the voice named robot, with its own settings |
+| `[speed=1.3]` | speed, 0.25–3 |
+| `[volume=0.5]` | volume, 0–1 |
+| `[pitch=-3]` | pitch in semitones, −12–12 |
+| `[robot=follow]` | the robot effect: `fixed`, `follow`, `snap`, `off`, or a pitch in Hz such as `robot=95` |
+| `[robotshift=-5]` | moves the robot's melody (follow / snap) |
+| `[robotbalance=0.5]` | robot clarity, 0–1 |
+| `[ring]` / `[ring=60]` | ring modulation (40 Hz) / in Hz; `ring=off` |
+| `[compress]` / `[compress=0.8]` | compressor (0.5) / amount 0–1 |
+| `[lowpass]` / `[lowpass=800]` | low-pass (1500 Hz) / in Hz; `lowpass=off` |
+| `[radio]` / `[radio=off]` | the radio effect on / off |
+| `[reverb]` / `[reverb=0.6]` | reverb (0.35) / amount 0–1; `reverb=off` |
+| `[reset]` | back to the current voice's own settings |
+
+Several settings fit in one tag: `[robot speed=0.9 reverb]`. A voice name
+counts before a setting, so do not call a voice `radio`. Unknown names and
+settings are ignored, never read out. For a bracket that is not a tag, write
+`\[`.
+
+**Viewers may use tags**: off by default, tags only count where you wrote them
+— what viewers send (`${message}`, a name, …) is read as plain text, brackets
+and all. Switch it on for, say, a redeem where chatters pick the voice.
+
+Each switch generates its piece separately, then they are joined with a short
+pause; the 500 character limit counts the spoken text, not the tags. At most
+20 pieces per text. All voices are brought to the same loudness, so the
+**Volume** of each voice (and `volume=`) is what sets them apart.
+
 ## Queue, modes and channels {#queue}
 
 Speech never talks over itself unless you want it to. Each message has a

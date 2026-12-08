@@ -1,7 +1,10 @@
 /**
- * TEMPORARY: the plugin SDK 0.2.3 additions (field controls, vspark 0.18.0)
- * declared on top of the published 0.2.2 typings. Delete this file when
- * package.json moves to `@vspark/plugin-sdk` `^0.2.3`.
+ * TEMPORARY: the plugin SDK 0.2.3 (field controls) and 0.2.4 (records
+ * control, step input `escape`) additions — vspark 0.18.0 — declared on top
+ * of the published 0.2.2 typings. Delete this file, and the `RECORDS` cast in
+ * src/shared/settings.ts, when package.json moves to `@vspark/plugin-sdk`
+ * `^0.2.4`. (`'records'` itself cannot be added here: `FieldControl` is a type
+ * alias.)
  */
 import '@vspark/plugin-sdk';
 
@@ -21,10 +24,21 @@ declare module '@vspark/plugin-sdk' {
   interface FormField {
     status?: (read: (path: string) => unknown) => string | undefined;
     buttons?: readonly FieldButton[];
+    fields?: readonly FormField[];
+    newItem?: () => Record<string, unknown>;
+    itemLabel?: string;
+    addLabel?: string;
   }
   interface CompositeSetting {
     status?: (read: (path: string) => unknown) => string | undefined;
     buttons?: readonly FieldButton[];
+    fields?: readonly FormField[];
+    newItem?: () => Record<string, unknown>;
+    itemLabel?: string;
+    addLabel?: string;
+  }
+  interface StepInput {
+    escape?: string;
   }
   interface CommandContext {
     projectId: string;

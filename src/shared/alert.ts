@@ -69,6 +69,10 @@ export function alertExtension(sdk: SharedSdk): CompositeExtensionDef {
         ...(f.when ? { when: f.when } : {}),
         ...(f.status ? { status: f.status } : {}),
         ...(f.buttons ? { buttons: f.buttons } : {}),
+        ...(f.fields ? { fields: f.fields } : {}),
+        ...(f.newItem ? { newItem: f.newItem } : {}),
+        ...(f.itemLabel ? { itemLabel: f.itemLabel } : {}),
+        ...(f.addLabel ? { addLabel: f.addLabel } : {}),
       },
       defaults[f.path as keyof typeof defaults]
     )

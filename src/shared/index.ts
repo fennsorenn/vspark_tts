@@ -23,7 +23,9 @@ const factory: SharedFactory = (sdk) => ({
       icon: '🗣️',
       category: 'media',
       fields: VOICE_FIELDS,
-      inputs: [{ name: 'text', type: 'text', required: true, label: 'input.text', default: '${message}' }],
+      // Viewers' text arrives with `[`, `]` escaped (SDK 0.2.4): advanced
+      // mode's tags then only come from the template, unless viewer tags are on.
+      inputs: [{ name: 'text', type: 'text', required: true, label: 'input.text', default: '${message}', escape: '[]' }],
       form: VOICE_FORM,
       defaults: () => voiceDefaults('queue'),
       preview: speakPreview,

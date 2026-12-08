@@ -7,11 +7,15 @@ import type { FieldButton, FormField } from '@vspark/plugin-sdk';
 import { ELEVENLABS_PROVIDER, OPENAI_PROVIDER, TEST_VOICE_COMMAND } from './ids.js';
 import { COMMUNITY_PREFIX, DEFAULT_LOCAL_VOICE, LOCAL_VOICES, lexiconFor, localVoice } from './catalog.js';
 import { DEFAULT_CHANNEL, MODES, PROVIDERS, asProvider, type Mode } from './options.js';
+import { EFFECT_FIELDS, EFFECT_FORM, NO_EFFECTS } from './effects.js';
 
 /** `localVoice` value that uses `communityVoice` instead of the catalog. */
 export const COMMUNITY_CHOICE = 'community';
 
 export const VOICE_FIELDS = [
+  'advanced',
+  'voices',
+  'viewerTags',
   'provider',
   'openaiAccount',
   'elevenlabsAccount',
@@ -23,11 +27,31 @@ export const VOICE_FIELDS = [
   'volume',
   'mode',
   'channel',
+  ...EFFECT_FIELDS,
 ] as const;
 export type VoiceField = (typeof VOICE_FIELDS)[number];
 export type VoiceSettings = Record<VoiceField, unknown>;
 
+/** A new entry of the voice list. */
+export const newVoiceEntry = (): Record<string, unknown> => ({
+  name: '',
+  provider: 'local',
+  openaiAccount: '',
+  elevenlabsAccount: '',
+  voice: '',
+  localVoice: DEFAULT_LOCAL_VOICE,
+  communityVoice: '',
+  pronunciations: true,
+  speed: 1,
+  volume: 1,
+  ...NO_EFFECTS,
+});
+
 export const voiceDefaults = (mode: Mode = 'queue'): VoiceSettings => ({
+  advanced: false,
+  voices: [],
+  viewerTags: false,
+  ...NO_EFFECTS,
   provider: 'local',
   openaiAccount: '',
   elevenlabsAccount: '',
@@ -55,9 +79,10 @@ export function voiceStatusId(voiceId: string): string {
   return `voice:${voiceId.replace(/[^A-Za-z0-9_.:-]/g, '_')}`;
 }
 
-/** The fields as the host's generated form (Action steps). Select labels:
- *  `option.<field>.<value>`; field labels `field.<field>`, hints `hint.<field>`. */
-export const VOICE_FORM: FormField[] = [
+/** One voice's fields (labels `field.<field>`, hints `hint.<field>`, select
+ *  labels `option.<field>.<value>`): the basic form's, and a voice list
+ *  entry's. */
+const SINGLE_VOICE_FORM: FormField[] = [
   { path: 'provider', control: 'select', label: 'field.provider', options: PROVIDERS },
   {
     path: 'openaiAccount',
@@ -101,6 +126,33 @@ export const VOICE_FORM: FormField[] = [
   },
   { path: 'speed', control: 'slider', label: 'field.speed', min: 0.5, max: 2, step: 0.05 },
   { path: 'volume', control: 'slider', label: 'field.volume', min: 0, max: 1, step: 0.05 },
+  ...EFFECT_FORM,
+];
+
+// TEMPORARY cast until the SDK dependency is ^0.2.4 (see src/sdk-next.d.ts).
+const RECORDS = 'records' as FormField['control'];
+
+const advanced = (r: Read) => r('advanced') === true;
+const basicOnly = (f: FormField): FormField => ({ ...f, when: (r) => !advanced(r) && (!f.when || f.when(r)) });
+
+/** The fields as the host's generated form (Action steps; the alert section
+ *  maps them to its settings). Basic mode: one voice with effects. Advanced
+ *  mode: a list of named voices, switched by tags in the text. */
+export const VOICE_FORM: FormField[] = [
+  { path: 'advanced', control: 'toggle', label: 'field.advanced', hint: 'hint.advanced' },
+  {
+    path: 'voices',
+    control: RECORDS,
+    label: 'field.voices',
+    hint: 'hint.voices',
+    itemLabel: 'voices.item',
+    addLabel: 'voices.add',
+    newItem: newVoiceEntry,
+    fields: [{ path: 'name', control: 'text', label: 'field.name', hint: 'hint.name' }, ...SINGLE_VOICE_FORM],
+    when: advanced,
+  },
+  { path: 'viewerTags', control: 'toggle', label: 'field.viewerTags', hint: 'hint.viewerTags', when: advanced },
+  ...SINGLE_VOICE_FORM.map(basicOnly),
   { path: 'mode', control: 'select', label: 'field.mode', hint: 'hint.mode', options: MODES },
   { path: 'channel', control: 'text', label: 'field.channel', hint: 'hint.channel' },
 ];

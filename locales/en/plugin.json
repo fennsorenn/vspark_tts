@@ -33,7 +33,21 @@
     "volume": "Volume",
     "mode": "When something is already speaking",
     "channel": "Channel",
-    "action": "Action"
+    "action": "Action",
+    "advanced": "Advanced (voice list and tags)",
+    "voices": "Voices",
+    "viewerTags": "Viewers may use tags",
+    "name": "Name",
+    "pitch": "Pitch (semitones)",
+    "robot": "Robot",
+    "robotHz": "Robot pitch (Hz)",
+    "robotShift": "Robot transpose (semitones)",
+    "robotBalance": "Robot clarity",
+    "ring": "Ring modulation (Hz)",
+    "compress": "Compressor",
+    "lowpass": "Low-pass (Hz)",
+    "radio": "Radio",
+    "reverb": "Reverb"
   },
   "hint": {
     "voice": "The service's voice: a voice name for OpenAI-compatible servers (e.g. alloy), a voice id for ElevenLabs. Empty: the account's default voice.",
@@ -41,7 +55,17 @@
     "communityVoice": "A Hugging Face repository in sherpa-onnx format, e.g. owner/repo. Optional: #2 picks speaker 2, @de makes it read German text.",
     "pronunciations": "German voices: loanwords, compound words and word stress as Wiktionary has them (Raid, Hype, Kirchturm, Hotel). Downloads 3 MB once.",
     "mode": "Queue: after the others. Overlap: right away. Interrupt: stops the current one. Interrupt + clear: also drops the waiting ones.",
-    "channel": "Speech on the same channel takes turns; different channels play independently. Default: main."
+    "channel": "Speech on the same channel takes turns; different channels play independently. Default: main.",
+    "advanced": "Switch voices, speed, volume and effects inside the text with tags like [robot] or [speed=1.3]. See the help page.",
+    "voices": "The voices the text can switch to by name. The text starts with the first one.",
+    "viewerTags": "Off: only tags you write in the text count; tags in what viewers send are read out as plain text. On: viewers can switch voices and effects too.",
+    "name": "Used in tags: [name]. One word, e.g. robot.",
+    "pitch": "Higher or lower without changing the tempo. 0 = off.",
+    "robot": "A vocoder: Fixed is a monotone robot, Follow keeps the voice's melody, Snap rounds it to notes.",
+    "robotBalance": "Evens out the frequencies so dark voices stay understandable. 0 = off.",
+    "ring": "A metallic, buzzing sound; about 40 works well. 0 = off.",
+    "compress": "Evens out loud and quiet parts: denser, more upfront. 0 = off.",
+    "lowpass": "Muffled, as through a wall. Lower = more muffled; 0 = off."
   },
   "option": {
     "provider": {
@@ -143,6 +167,12 @@
       "kokoro-pm_santa": "Kokoro · Português (BR) · Santa",
       "kokoro-em_santa": "Kokoro · Español · Santa",
       "community": "Community voice…"
+    },
+    "robot": {
+      "off": "Off",
+      "fixed": "Fixed pitch",
+      "follow": "Follow the melody",
+      "snap": "Snap to notes"
     }
   },
   "group": {
@@ -160,7 +190,20 @@
     "speed": "Speed",
     "volume": "Volume",
     "mode": "When something is already speaking",
-    "channel": "Channel"
+    "channel": "Channel",
+    "advanced": "Advanced (voice list and tags)",
+    "voices": "Voices",
+    "viewerTags": "Viewers may use tags",
+    "pitch": "Pitch (semitones)",
+    "robot": "Robot",
+    "robotHz": "Robot pitch (Hz)",
+    "robotShift": "Robot transpose (semitones)",
+    "robotBalance": "Robot clarity",
+    "ring": "Ring modulation (Hz)",
+    "compress": "Compressor",
+    "lowpass": "Low-pass (Hz)",
+    "radio": "Radio",
+    "reverb": "Reverb"
   },
   "account": {
     "baseUrl": "Server address",
@@ -182,5 +225,9 @@
   },
   "button": {
     "testVoice": "Speak a test sentence with these settings (only in this editor tab)"
+  },
+  "voices": {
+    "item": "Voice {{n}}",
+    "add": "Add voice"
   }
 }

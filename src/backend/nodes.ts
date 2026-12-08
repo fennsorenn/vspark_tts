@@ -8,6 +8,17 @@ import { DEFAULT_ALERT_TEMPLATE } from '../shared/alert.js';
 import { asChannel, asControl } from '../shared/options.js';
 import type { Utterance } from './queue.js';
 import { speakSettings, type SpeechService } from './service.js';
+import { VOICE_FIELDS, type VoiceField } from '../shared/settings.js';
+
+/** Viewers' text in a template's values: tag brackets escaped (as vspark
+ *  does for a step's text), so only the template's own tags count. */
+const TAG_CHARS = new Set(['[', ']', '\\']);
+export function escapeTags(v: unknown): unknown {
+  if (typeof v === 'string') return [...v].map((c) => (TAG_CHARS.has(c) ? `\\${c}` : c)).join('');
+  if (Array.isArray(v)) return v.map(escapeTags);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, escapeTags(x)]));
+  return v;
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -16,6 +27,9 @@ export function createNodes(sdk: BackendSdk, service: () => SpeechService): Sign
 
   /** The voice inputs every speaking node has (config fallback when unwired). */
   abstract class VoiceInputs extends Node {
+    @valueIn('advanced', 'Bool') advanced!: () => unknown;
+    @valueIn('voices', 'Any') voices!: () => unknown;
+    @valueIn('viewerTags', 'Bool') viewerTags!: () => unknown;
     @valueIn('provider', 'String') provider!: () => unknown;
     @valueIn('openaiAccount', 'Account') openaiAccount!: () => unknown;
     @valueIn('elevenlabsAccount', 'Account') elevenlabsAccount!: () => unknown;
@@ -27,6 +41,16 @@ export function createNodes(sdk: BackendSdk, service: () => SpeechService): Sign
     @valueIn('volume', 'Float') volume!: () => unknown;
     @valueIn('mode', 'String') mode!: () => unknown;
     @valueIn('channel', 'String') channel!: () => unknown;
+    @valueIn('pitch', 'Float') pitch!: () => unknown;
+    @valueIn('robot', 'String') robot!: () => unknown;
+    @valueIn('robotHz', 'Float') robotHz!: () => unknown;
+    @valueIn('robotShift', 'Float') robotShift!: () => unknown;
+    @valueIn('robotBalance', 'Float') robotBalance!: () => unknown;
+    @valueIn('ring', 'Float') ring!: () => unknown;
+    @valueIn('compress', 'Float') compress!: () => unknown;
+    @valueIn('lowpass', 'Float') lowpass!: () => unknown;
+    @valueIn('radio', 'Bool') radio!: () => unknown;
+    @valueIn('reverb', 'Float') reverb!: () => unknown;
 
     protected projectId(): string {
       const p = (this.config as { _projectId?: unknown })._projectId;
@@ -34,22 +58,8 @@ export function createNodes(sdk: BackendSdk, service: () => SpeechService): Sign
     }
 
     protected settings(defaultMode: 'queue' | 'overlap') {
-      return speakSettings(
-        {
-          provider: this.provider(),
-          openaiAccount: this.openaiAccount(),
-          elevenlabsAccount: this.elevenlabsAccount(),
-          voice: this.voice(),
-          localVoice: this.localVoice(),
-          communityVoice: this.communityVoice(),
-          pronunciations: this.pronunciations(),
-          speed: this.speed(),
-          volume: this.volume(),
-          mode: this.mode(),
-          channel: this.channel(),
-        },
-        defaultMode
-      );
+      const inputs = this as unknown as Record<VoiceField, () => unknown>;
+      return speakSettings(Object.fromEntries(VOICE_FIELDS.map((f) => [f, inputs[f]()])), defaultMode);
     }
   }
 
@@ -151,7 +161,7 @@ export function createNodes(sdk: BackendSdk, service: () => SpeechService): Sign
         message: typeof item.text === 'string' ? item.text : '',
       };
       const tpl = this.template();
-      const text = sdk.text.render(typeof tpl === 'string' ? tpl : DEFAULT_ALERT_TEMPLATE, values);
+      const text = sdk.text.render(typeof tpl === 'string' ? tpl : DEFAULT_ALERT_TEMPLATE, escapeTags(values) as Record<string, unknown>);
       const show = { ready: false, done: false } as { u: Utterance; ready: boolean; done: boolean };
       const markReady = () => {
         if (show.ready) return;

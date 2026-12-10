@@ -129,9 +129,6 @@ const SINGLE_VOICE_FORM: FormField[] = [
   ...EFFECT_FORM,
 ];
 
-// TEMPORARY cast until the SDK dependency is ^0.2.4 (see src/sdk-next.d.ts).
-const RECORDS = 'records' as FormField['control'];
-
 const advanced = (r: Read) => r('advanced') === true;
 const basicOnly = (f: FormField): FormField => ({ ...f, when: (r) => !advanced(r) && (!f.when || f.when(r)) });
 
@@ -142,7 +139,7 @@ export const VOICE_FORM: FormField[] = [
   { path: 'advanced', control: 'toggle', label: 'field.advanced', hint: 'hint.advanced' },
   {
     path: 'voices',
-    control: RECORDS,
+    control: 'records',
     label: 'field.voices',
     hint: 'hint.voices',
     itemLabel: 'voices.item',
